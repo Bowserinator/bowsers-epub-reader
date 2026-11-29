@@ -35,8 +35,8 @@
       <button class="icon-btn" title="Search (Ctrl+F)" aria-label="Search" aria-expanded={app.drawer === 'search'} onclick={() => app.toggleDrawer('search')}><Search size={ICON_PX} /></button>
     </div>
 
-    <div class="title" title={app.bookTitle} role="button" tabindex="0" onclick={() => (app.bookInfoOpen = true)}
-      onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); app.bookInfoOpen = true; } }}>{app.effective.showTitle ? app.bookTitle : ''}</div>
+    <div class="title" title={app.bookTitle} lang={app.info?.language ?? undefined} role="button" tabindex="0" onclick={() => (app.bookInfoOpen = true)}
+      onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); app.bookInfoOpen = true; } }}><span>{app.effective.showTitle ? app.bookTitle : ''}</span></div>
 
     <div class="group">
       <button class="icon-btn" title="Go to page (Ctrl+G)" aria-label="Go to page" onclick={() => (app.goToOpen = true)}><span class="glyph" aria-hidden="true">#</span></button>

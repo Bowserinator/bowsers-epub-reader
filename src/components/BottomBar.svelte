@@ -110,10 +110,10 @@
   .fill { position: absolute; left: 0; top: 9px; height: 4px; background: var(--accent); border-radius: 2px; }
   .chtick { position: absolute; top: 8px; width: 2px; height: 6px; margin-left: -1px; background: var(--muted); opacity: .6; border-radius: 1px; }
   .thumb { position: absolute; top: 4px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--accent); }
-  .tip { position: absolute; bottom: 100%; margin-bottom: 4px; max-width: calc(100vw - 16px); padding: 4px 8px; font-size: 12px; background: var(--fg); color: var(--bg); border-radius: 0; white-space: nowrap; z-index: 20; pointer-events: none; }
+  .tip { position: absolute; bottom: 100%; margin-bottom: 4px; max-width: calc(100vw - 16px); padding: 4px 8px; font-size: var(--fs-base); background: var(--fg); color: var(--bg); border-radius: 0; white-space: nowrap; z-index: 20; pointer-events: none; }
   .tt { display: block; overflow: hidden; text-overflow: ellipsis; }
   .caret { position: absolute; top: 100%; margin-left: -5px; border: 5px solid transparent; border-top-color: var(--fg); border-bottom: 0; }
-  .meta { display: grid; grid-template-columns: 1fr minmax(0, 2fr) 1fr; gap: 12px; font-size: 12px; align-items: center; }
+  .meta { display: grid; grid-template-columns: 1fr minmax(0, 2fr) 1fr; gap: 12px; font-size: var(--fs-base); align-items: center; }
   .center { text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .right { text-align: right; cursor: pointer; }
 </style>

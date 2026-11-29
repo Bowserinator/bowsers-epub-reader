@@ -21,7 +21,7 @@
 <style>
   .info { display: flex; flex-direction: column; max-height: 80vh; }
   dl { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; align-content: start; grid-template-columns: 110px 1fr; gap: 6px 14px; margin: 0; }
-  dt { font-size: 13px; }
+  dt { font-size: var(--fs-base); }
   dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
   .actions { flex: none; display: flex; justify-content: flex-end; margin-top: 16px; }
 </style>

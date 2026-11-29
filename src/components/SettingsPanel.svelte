@@ -224,14 +224,14 @@
   .snav button[aria-current='page'] { background: var(--hover); font-weight: 600; }
   .main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
   .shead { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
-  .shead h2 { margin: 0; font-size: 16px; flex: 1; }
+  .shead h2 { margin: 0; font-size: var(--fs-heading); flex: 1; }
   .sbody { overflow: auto; padding: 8px 20px 32px; flex: 1; min-height: 0; }
-  h3 { margin: 20px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+  h3 { margin: 20px 0 8px; font-size: var(--fs-base); text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
   .override { padding: 8px 0 0; min-height: 74px; align-content: flex-start; display: flex; flex-wrap: wrap; gap: 0 12px; align-items: center; }
-  .hint { margin: 0; font-size: 12px; flex-basis: 100%; }
+  .hint { margin: 0; font-size: var(--fs-base); flex-basis: 100%; }
   .check { display: flex; gap: 8px; align-items: center; min-height: 32px; }
   .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
-  .swatch { min-height: 48px; border: 2px solid var(--border); border-radius: var(--radius); font-size: 12px; font-weight: 500; }
+  .swatch { min-height: 48px; border: 2px solid var(--border); border-radius: var(--radius); font-size: var(--fs-base); font-weight: 500; }
   .swatch[aria-checked='true'] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
   .swl.auto { background: linear-gradient(90deg, #000 50%, #fff 50%); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .fontsearch, .fonts { display: block; max-width: 600px; margin-left: auto; }
@@ -240,9 +240,9 @@
   .font.lazy { content-visibility: auto; contain-intrinsic-size: 54px; }
   .font:hover { background: var(--hover); }
   .font[aria-selected='true'] { background: var(--hover); box-shadow: inset 3px 0 0 var(--accent); }
-  .fname { font-size: 11px; color: var(--muted); }
-  .fsample { font-size: 16px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .divider { padding: 6px 12px; font-size: 11px; color: var(--muted); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--bg); position: sticky; top: 0; z-index: 1; }
+  .fname { font-size: var(--fs-caption); color: var(--muted); }
+  .fsample { font-size: var(--fs-heading); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .divider { padding: 6px 12px; font-size: var(--fs-caption); color: var(--muted); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--bg); position: sticky; top: 0; z-index: 1; }
   .layout { display: grid; grid-template-columns: 110px minmax(120px, 1fr) 48px; align-items: center; gap: 8px 12px; max-width: 600px; }
   .layout input[type='range'] { width: 100%; }
   .aligns { grid-column: 2; justify-self: start; }
@@ -252,11 +252,11 @@
   .val { min-width: 48px; text-align: right; }
   .num { width: 72px; min-width: 0; }
   .actions { display: flex; gap: 8px; margin: 8px 0; }
-  .msg { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--border); padding: 8px 12px; border-radius: var(--radius); font-family: inherit; font-size: 12px; }
+  .msg { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--border); padding: 8px 12px; border-radius: var(--radius); font-family: inherit; font-size: var(--fs-base); }
   .dicts { list-style: none; padding: 0; margin: 12px 0; display: flex; flex-direction: column; gap: 12px; }
   .dicts li { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px; background: var(--bg); }
   .dhead { display: flex; justify-content: space-between; align-items: center; }
-  .small { font-size: 12px; }
-  .dctl { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 6px; font-size: 12px; }
+  .small { font-size: var(--fs-base); }
+  .dctl { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 6px; font-size: var(--fs-base); }
   .about :global(table) { border-collapse: collapse; } .about :global(td), .about :global(th) { border: 1px solid var(--border); padding: 4px 8px; }
 </style>

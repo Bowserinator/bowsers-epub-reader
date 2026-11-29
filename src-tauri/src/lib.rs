@@ -6,6 +6,8 @@ pub mod fonts;
 pub mod persistence;
 pub mod search;
 pub mod window_state;
+#[cfg(target_os = "linux")]
+mod xdg_icon;
 
 use commands::AppState;
 use std::sync::atomic::AtomicU64;
@@ -39,6 +41,8 @@ pub fn run(book: Option<epub::BookInfo>) {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(move |app| {
+            #[cfg(target_os = "linux")]
+            xdg_icon::register(&app.config().identifier);
             let data_dir = app.path().app_data_dir()?;
             let db = persistence::Db::open(&data_dir).map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
             app.manage(Arc::new(AppState {

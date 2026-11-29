@@ -14,7 +14,7 @@
 <style>
   .welcome { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; background: var(--bg); color: var(--fg); }
   .art { width: min(280px, 60vw); height: auto; }
-  h1 { margin: 8px 0 0; font-size: 22px; font-weight: 600; }
+  h1 { margin: 8px 0 0; font-size: var(--fs-title); font-weight: 600; }
   p { margin: 0; max-width: 42ch; }
-  .big { min-height: 44px; padding: 0 28px; font-size: 15px; margin-top: 8px; }
+  .big { min-height: 44px; padding: 0 28px; font-size: var(--fs-heading); margin-top: 8px; }
 </style>

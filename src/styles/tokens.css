@@ -11,6 +11,10 @@
   --drawer-w: 380px;
   --focus: #4589ff;
   --motion: 140ms;
+  --fs-caption: 11px;
+  --fs-base: 12px;
+  --fs-heading: 14px;
+  --fs-title: 18px;
 }
 @media (prefers-reduced-motion: reduce) { :root { --motion: 0ms; } }
 

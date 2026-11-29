@@ -139,21 +139,21 @@
   .item { flex: 1 1 auto; min-width: 0; display: flex; gap: 8px; justify-content: space-between; align-items: flex-start; text-align: left; border: 0; background: transparent; padding: 8px; min-height: var(--target); border-radius: 0; }
   .item:hover { background: var(--hover); }
   .lbl { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-  .pg { flex: 0 0 auto; font-size: 12px; line-height: 20px; }
+  .pg { flex: 0 0 auto; font-size: var(--fs-base); line-height: 20px; }
   .bm li, .hits li { display: flex; align-items: flex-start; }
   .bmmain { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .sub { font-size: 12px; }
+  .sub { font-size: var(--fs-base); }
   .colored { border-left: 3px solid var(--hl); }
   .colored .lbl { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .searchbox { display: flex; gap: 4px; padding: 0 12px 8px; align-items: center; }
-  .tog { min-width: var(--control-h); padding: 0 6px; border: 1px solid var(--border); font-size: 13px; }
+  .tog { min-width: var(--control-h); padding: 0 6px; border: 1px solid var(--border); font-size: var(--fs-base); }
   .tog[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); border-color: transparent; }
-  .note { padding: 4px 12px; font-size: 12px; }
+  .note { padding: 4px 12px; font-size: var(--fs-base); }
   .err { padding: 8px 12px; }
   .hit { flex-direction: column; align-items: stretch; gap: 2px; min-width: 0; }
-  .hitmeta { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; font-size: 12px; }
+  .hitmeta { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; font-size: var(--fs-base); }
   .hitmeta > span:last-child { flex: 0 0 auto; }
   .ch { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-  .snip { font-size: 13px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .snip { font-size: var(--fs-base); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
   mark { background: #ffd43b; color: #111; border-radius: 0; padding: 0 1px; }
 </style>

@@ -10,6 +10,6 @@
 
 <style>
   .err { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; }
-  h1 { font-size: 20px; margin: 0; }
+  h1 { font-size: var(--fs-title); margin: 0; }
   p { max-width: 60ch; color: var(--muted); margin: 0; }
 </style>

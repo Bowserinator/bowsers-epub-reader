@@ -25,7 +25,7 @@
   .ctx { display: flex; flex-direction: column; min-width: 170px; padding: 4px 0; }
   .colors { display: flex; align-items: center; gap: 6px; padding: 6px 12px 8px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
   .dot { width: 19px; height: 19px; border-radius: 50%; border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--border); padding: 0; }
-  .x { width: 22px; height: 22px; border: 1px solid var(--border); border-radius: 50%; background: transparent; font-size: 14px; line-height: 1; padding: 0; }
+  .x { width: 22px; height: 22px; border: 1px solid var(--border); border-radius: 50%; background: transparent; font-size: var(--fs-heading); line-height: 1; padding: 0; }
   .item { text-align: left; border: 0; background: transparent; padding: 0 12px; min-height: 32px; border-radius: 0; }
   .item:hover { background: var(--hover); }
 </style>

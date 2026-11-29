@@ -24,7 +24,7 @@
 </div>
 
 <style>
-  .def { --muted: #7a6f3c; --border: #e6dba0; background: #fff9d6; color: #1a1a1a; max-width: min(360px, calc(100vw - 16px)); max-height: min(260px, calc(100vh - 16px)); overflow: auto; padding: 8px 12px; font-size: 13px; line-height: 1.3; }
+  .def { --muted: #7a6f3c; --border: #e6dba0; background: #fff9d6; color: #1a1a1a; max-width: min(360px, calc(100vw - 16px)); max-height: min(260px, calc(100vh - 16px)); overflow: auto; padding: 8px 12px; font-size: var(--fs-base); line-height: 1.3; }
   .entry + .entry { border-top: 1px solid var(--border); margin-top: 3px; padding-top: 3px; }
   .hw { margin-bottom: 1px; }
   .body :global(:is(p, ul, ol, dl, dd, blockquote, pre, h1, h2, h3, h4, h5, h6)) { margin: 1px 0; font-size: inherit; }
