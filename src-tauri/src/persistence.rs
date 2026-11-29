@@ -16,6 +16,7 @@ pub const SETTING_KEYS: &[&str] = &[
     "theme", "fontFamilyId", "fontSizePx", "lineHeight", "textAlign", "pageMarginPx", "readerMode", "pageSurface",
     "showChapterRunningHeader", "showPageNumber", "hoverDefine", "dictionaryMode", "activeDictionaryIds", "autoHideControls",
     "readingSpeedWpm", "showTitle", "reducedAnimations", "remainingMode",
+    "closeSidebarOnNavigation",
 ];
 /// Keys a book may override, plus the enable flag.
 pub const OVERRIDE_KEYS: &[&str] = &[

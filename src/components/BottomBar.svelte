@@ -72,7 +72,7 @@
     <div class="sliderwrap" bind:this={wrap}>
       {#if hoverChapter && hoverPct !== null}
         <div class="tip" style="left:{tipPos.left}px" role="tooltip" bind:clientWidth={tipW}>
-          <span class="tt">{hoverChapter.title}</span><span class="caret" style="left:{tipPos.caret}px"></span>
+          <span class="tt">{hoverChapter.fullTitle}</span><span class="caret" style="left:{tipPos.caret}px"></span>
         </div>
       {/if}
       <div bind:this={track} class="track" role="slider" tabindex="0" aria-label="Book progress" aria-valuemin="0" aria-valuemax="100"

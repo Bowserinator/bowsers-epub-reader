@@ -4,6 +4,7 @@
   import Edit from 'carbon-icons-svelte/lib/Edit.svelte';
   import BookmarkFilled from 'carbon-icons-svelte/lib/BookmarkFilled.svelte';
   import Search from 'carbon-icons-svelte/lib/Search.svelte';
+  import FolderOpen from 'carbon-icons-svelte/lib/FolderOpen.svelte';
   import Add from 'carbon-icons-svelte/lib/Add.svelte';
   import Subtract from 'carbon-icons-svelte/lib/Subtract.svelte';
   import ViewOff from 'carbon-icons-svelte/lib/ViewOff.svelte';
@@ -33,6 +34,7 @@
       <button class="icon-btn" title="Bookmarks" aria-label="Bookmarks" aria-expanded={app.drawer === 'bookmarks'} onclick={() => app.toggleDrawer('bookmarks')}><Bookmark size={ICON_PX} /></button>
       <button class="icon-btn" title="Highlights" aria-label="Highlights" aria-expanded={app.drawer === 'highlights'} onclick={() => app.toggleDrawer('highlights')}><Edit size={ICON_PX} /></button>
       <button class="icon-btn" title="Search (Ctrl+F)" aria-label="Search" aria-expanded={app.drawer === 'search'} onclick={() => app.toggleDrawer('search')}><Search size={ICON_PX} /></button>
+      <button class="icon-btn" title="Open another book" aria-label="Open another book" onclick={() => app.chooseBook()}><FolderOpen size={ICON_PX} /></button>
     </div>
 
     <div class="title" title={app.bookTitle} lang={app.info?.language ?? undefined} role="button" tabindex="0" onclick={() => (app.bookInfoOpen = true)}
@@ -67,8 +69,8 @@
 
 <style>
   .modewrap { position: relative; }
-  .menu { position: absolute; top: calc(100% + 4px); right: 0; padding: 4px; display: flex; flex-direction: column; min-width: 230px; }
-  .menu button { display: flex; gap: 8px; align-items: center; text-align: left; border: 0; background: transparent; padding: 0 12px; min-height: var(--target); border-radius: 0; }
+  .menu { position: absolute; top: calc(100% + 4px); right: 0; padding: 4px; display: flex; flex-direction: column; white-space: nowrap; }
+  .menu button { display: flex; gap: 8px; align-items: center; text-align: left; border: 0; background: transparent; padding: 0 10px; min-height: var(--row-h); border-radius: 0; }
   .menu button:hover { background: var(--hover); }
   .tick { width: 16px; }
 </style>

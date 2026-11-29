@@ -16,5 +16,5 @@
   .art { width: min(280px, 60vw); height: auto; }
   h1 { margin: 8px 0 0; font-size: var(--fs-title); font-weight: 600; }
   p { margin: 0; max-width: 42ch; }
-  .big { min-height: 44px; padding: 0 28px; font-size: var(--fs-heading); margin-top: 8px; }
+  .big { min-height: 34px; padding: 0 20px; font-size: var(--fs-heading); margin-top: 8px; }
 </style>

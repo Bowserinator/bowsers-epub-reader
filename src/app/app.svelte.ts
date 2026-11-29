@@ -123,6 +123,7 @@ class App {
   private lastSurface = DEFAULT_SETTINGS.pageSurface;
   private lastMargin = DEFAULT_SETTINGS.pageMarginPx;
   private edits: Revert[] = [];
+  private undoOrder: ('jump' | 'edit')[] = [];
 
   /** Labelled book details for the info dialog. */
   bookMetadata(): [string, string][] {
@@ -169,13 +170,22 @@ class App {
 
   async chooseBook() {
     this.openError = null;
+    const switching = this.phase === 'ready';
     try {
       const path = await ipc.pickBook();
       if (!path) return;
+      if (switching) {
+        // Reloading the interface starts the new book from a clean state.
+        await this.flushAndWait();
+        await ipc.openBook(path);
+        window.location.reload();
+        return;
+      }
       this.phase = 'loading';
       const info = await ipc.openBook(path);
       await this.loadBook(info);
     } catch (e) {
+      if (switching) { this.notify(`Could not open book: ${errorMessage(e)}`); return; }
       this.openError = errorMessage(e);
       this.phase = 'empty';
     }
@@ -300,17 +310,32 @@ class App {
 
   private writeGlobal = debounce(() => {
     const p = this.pendingGlobal; this.pendingGlobal = {};
-    if (Object.keys(p).length) ipc.settingsUpdate(p).catch(this.fail('save settings'));
+    if (Object.keys(p).length) this.track(ipc.settingsUpdate(p)).catch(this.fail('save settings'));
   }, SAVE_DEBOUNCE_MS);
   private writeOverride = debounce(() => {
     const p = this.pendingOverride; this.pendingOverride = {};
     const id = this.info?.bookId;
     if (!id) return;
-    for (const [k, v] of Object.entries(p)) ipc.overrideSet(id, k, v).catch(this.fail('save settings'));
+    for (const [k, v] of Object.entries(p)) this.track(ipc.overrideSet(id, k, v)).catch(this.fail('save settings'));
   }, SAVE_DEBOUNCE_MS);
 
   flush() {
     this.writeGlobal.flush(); this.writeOverride.flush(); this.savePosition.flush();
+  }
+
+  /** Flushes pending saves and waits until they have all reached the backend. */
+  private async flushAndWait() {
+    this.flush();
+    await Promise.allSettled([...this.pendingSaves]);
+  }
+
+  private pendingSaves = new Set<Promise<unknown>>();
+
+  private track<T>(p: Promise<T>): Promise<T> {
+    this.pendingSaves.add(p);
+    const done = () => { this.pendingSaves.delete(p); };
+    p.then(done, done);
+    return p;
   }
 
   set<K extends keyof ReaderSettings>(key: K, raw: ReaderSettings[K]) {
@@ -353,7 +378,7 @@ class App {
   private savePosition = debounce(() => {
     const l = this.loc;
     if (!l || !this.info) return;
-    ipc.saveReadingPosition(this.info.bookId, l.cfi, this.percent, l.spineHref || null).catch(() => {});
+    this.track(ipc.saveReadingPosition(this.info.bookId, l.cfi, this.percent, l.spineHref || null)).catch(() => {});
   }, 500);
 
   private onRelocated(l: LocationInfo) {
@@ -373,7 +398,7 @@ class App {
     this.percent = m ? percentAt(m, l.spineIndex, l.fracInSection) : 0;
     if (m) {
       const ci = chapterIndexAt(m, this.percent);
-      this.chapterTitle = ci >= 0 ? m.chapters[ci].title : '';
+      this.chapterTitle = ci >= 0 ? m.chapters[ci].fullTitle : '';
       this.chapterWordsLeft = remainingWordsInChapter(m, this.percent);
       this.bookWordsLeft = remainingWordsInBook(m, this.percent);
     } else {
@@ -464,17 +489,20 @@ class App {
     try { await fn(); } catch (e) { this.notify(errorMessage(e)); }
     if (!from) return;
     this.navForward = [];
-    if (this.navBack[this.navBack.length - 1] !== from) pushCapped(this.navBack, from, NAV_HISTORY_MAX);
+    if (this.navBack[this.navBack.length - 1] === from) return;
+    pushCapped(this.navBack, from, NAV_HISTORY_MAX);
+    pushCapped(this.undoOrder, 'jump', EDIT_HISTORY_MAX + NAV_HISTORY_MAX);
   }
 
   async historyBack() {
     const cur = this.loc?.cfi;
-    if (!cur) return;
+    if (!cur) return false;
     while (this.navBack[this.navBack.length - 1] === cur) this.navBack.pop();
     const target = this.navBack.pop();
-    if (!target) return;
+    if (!target) return false;
     pushCapped(this.navForward, cur, NAV_HISTORY_MAX);
     await this.engine?.display(target);
+    return true;
   }
 
   async historyForward() {
@@ -522,6 +550,12 @@ class App {
 
   goToHref(href: string) { return this.jump(() => this.engine?.displayHref(href)); }
   goToCfi(cfi: string) { return this.jump(() => this.engine?.display(cfi)); }
+
+  /** Navigates from a sidebar entry. */
+  async navigateFromDrawer(go: () => Promise<unknown>) {
+    await go();
+    this.closeDrawerAfterNav();
+  }
   goToPercent(p: number) { return this.seek(p); }
   goToHit(h: Hit) { return this.jump(() => this.engine?.displaySearchHit(h.spineIndex, h.start, h.end, h.matched, this.search.caseSensitive)); }
 
@@ -589,7 +623,18 @@ class App {
     await Promise.all(removed.map((b) => ipc.bookmarkDelete(id, b.id))).catch(this.fail('remove bookmark'));
   }
 
-  private recordEdit(r: Revert) { pushCapped(this.edits, r, EDIT_HISTORY_MAX); }
+  private recordEdit(r: Revert) {
+    pushCapped(this.edits, r, EDIT_HISTORY_MAX);
+    pushCapped(this.undoOrder, 'edit', EDIT_HISTORY_MAX + NAV_HISTORY_MAX);
+  }
+
+  /** Reverses the most recent jump, bookmark change or highlight change. */
+  async undoLast() {
+    for (let kind = this.undoOrder.pop(); kind; kind = this.undoOrder.pop()) {
+      if (kind === 'jump') { if (await this.historyBack()) return; }
+      else if (this.edits.length) { await this.undo(); return; }
+    }
+  }
 
   /** Records the highlight changes made since `before` as one undoable edit. */
   private recordHighlightEdit(label: string, before: Highlight[]) {
@@ -883,6 +928,13 @@ class App {
     return { chapter: ci >= 0 ? m.chapters[ci].title : '', page: pm ? formatPage(pageAtOffset(pm, h.spineIndex, h.start)) : '' };
   }
 
+  /** Closes the sidebar after a jump from it, when the setting asks for that. */
+  private closeDrawerAfterNav() {
+    if (!this.global.closeSidebarOnNavigation) return;
+    this.drawer = null;
+    this.engine?.focusContent();
+  }
+
   closePanels() { this.drawer = null; this.settingsOpen = false; }
 
   toggleDrawer(d: Exclude<Drawer, null>) {
@@ -922,7 +974,7 @@ class App {
         case 'f': this.drawer = 'search'; this.settingsOpen = false; this.focusSearch(); return done();
         case ',': this.toggleSettings(); return done();
         case 'b': this.toggleBookmark(); return done();
-        case 'z': if (typing || e.shiftKey || !this.edits.length) return; this.undo(); return done();
+        case 'z': if (typing || e.shiftKey || !this.undoOrder.length) return; this.undoLast(); return done();
         case 'g': this.goToOpen = true; return done();
         case 'h': this.set('autoHideControls', !this.effective.autoHideControls); return done();
         case '=': case '+': this.fontSize(1); return done();

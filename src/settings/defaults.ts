@@ -54,7 +54,8 @@ export const settingSchemas = {
   autoHideControls: z.boolean(),
   reducedAnimations: z.boolean(),
   readingSpeedWpm: boundedNumber(WPM_MIN, WPM_MAX),
-  remainingMode: z.enum(REMAINING_MODES)
+  remainingMode: z.enum(REMAINING_MODES),
+  closeSidebarOnNavigation: z.boolean()
 } as const;
 
 export interface ReaderSettings {
@@ -76,6 +77,7 @@ export interface ReaderSettings {
   reducedAnimations: boolean;
   readingSpeedWpm: number;
   remainingMode: RemainingMode;
+  closeSidebarOnNavigation: boolean;
 }
 
 export const DEFAULT_SETTINGS: ReaderSettings = {
@@ -96,7 +98,8 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   autoHideControls: false,
   reducedAnimations: false,
   readingSpeedWpm: 300,
-  remainingMode: 'chapter-time'
+  remainingMode: 'chapter-time',
+  closeSidebarOnNavigation: true
 };
 
 /** Settings a book may override. */

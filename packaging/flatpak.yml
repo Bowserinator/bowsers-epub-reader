@@ -21,7 +21,7 @@ modules:
       - tar -xf data.tar.*
       - install -Dm755 usr/bin/bowsers_epub_reader /app/bin/bowsers_epub_reader
       - if [ -d usr/lib ]; then cp -a usr/lib/. /app/lib/; fi
-      - install -Dm644 icon.png /app/share/icons/hicolor/512x512/apps/io.github.bowsers.epubreader.png
+      - for f in usr/share/icons/hicolor/*/apps/io.github.bowsers.epubreader.png; do install -Dm644 "$f" "/app/${f#usr/}"; done
       - install -Dm644 usr/share/applications/io.github.bowsers.epubreader.desktop /app/share/applications/io.github.bowsers.epubreader.desktop
       - install -Dm644 io.github.bowsers.epubreader.metainfo.xml /app/share/metainfo/io.github.bowsers.epubreader.metainfo.xml
     sources:
@@ -29,5 +29,3 @@ modules:
         path: app.deb
       - type: file
         path: io.github.bowsers.epubreader.metainfo.xml
-      - type: file
-        path: icon.png

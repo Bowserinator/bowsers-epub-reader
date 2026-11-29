@@ -5,7 +5,7 @@
     ['← / →', 'Previous / next page (reversed for right-to-left books)'], ['Space / Shift+Space', 'Next / previous page'],
     ['PageDown / PageUp', 'Next / previous page'], ['Mouse wheel', 'Next / previous page (paged modes)'],
     ['Home / End', 'Start / end of book'], ['Ctrl+F', 'Search'],
-    ['Ctrl+,', 'Settings'], ['Ctrl+B', 'Bookmark this page'], ['Ctrl+Z', 'Undo the last bookmark or highlight change'], ['Click page edge', 'Previous / next page (left half / right half of the page area)'], ['Ctrl+= / Ctrl+- / Ctrl+0', 'Font size up / down / reset'],
+    ['Ctrl+,', 'Settings'], ['Ctrl+B', 'Bookmark this page'], ['Ctrl+Z', 'Undo the last jump, bookmark or highlight change'], ['Click page edge', 'Previous / next page (left half / right half of the page area)'], ['Ctrl+= / Ctrl+- / Ctrl+0', 'Font size up / down / reset'],
     ['Ctrl+G', 'Go to page'], ['Ctrl+H', 'Toggle auto-hide toolbars'], ['Alt+← / Alt+→', 'Back / forward in reading history'],
     ['Esc', 'Close popup, dialog or panel'], ['?', 'This list']
   ];

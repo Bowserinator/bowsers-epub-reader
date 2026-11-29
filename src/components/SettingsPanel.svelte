@@ -166,6 +166,7 @@
         <label class="check"><input type="checkbox" checked={e.showPageNumber} onchange={(ev) => app.set('showPageNumber', ev.currentTarget.checked)} /> Show page number in the bottom margin</label>
         <label class="check"><input type="checkbox" checked={app.global.showTitle} onchange={(ev) => app.set('showTitle', ev.currentTarget.checked)} /> Show book title in the toolbar</label>
         <label class="check"><input type="checkbox" checked={app.global.autoHideControls} onchange={(ev) => app.set('autoHideControls', ev.currentTarget.checked)} /> Auto-hide toolbars</label>
+        <label class="check"><input type="checkbox" checked={app.global.closeSidebarOnNavigation} onchange={(ev) => app.set('closeSidebarOnNavigation', ev.currentTarget.checked)} /> Close sidebar on navigation</label>
 
         <h3>Dictionary</h3>
         <label class="check"><input type="checkbox" checked={app.global.hoverDefine} onchange={(ev) => app.set('hoverDefine', ev.currentTarget.checked)} /> Hover to define (after 1 second)</label>
@@ -219,19 +220,20 @@
 <style>
   .settings-panel { flex-direction: row; }
   .snav { flex: 0 0 160px; width: 160px; border-right: 1px solid var(--border); padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; }
-  .snav button { text-align: left; border: 0; background: transparent; padding: 0 12px; min-height: var(--target); border-radius: var(--radius); }
+  .snav button { text-align: left; border: 0; background: transparent; padding: 0 12px; min-height: var(--control-h); border-radius: var(--radius); }
   .snav button:hover { background: var(--hover); }
   .snav button[aria-current='page'] { background: var(--hover); font-weight: 600; }
   .main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
-  .shead { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+  .shead { display: flex; align-items: center; gap: 12px; padding: 5px 16px; border-bottom: 1px solid var(--border); }
   .shead h2 { margin: 0; font-size: var(--fs-heading); flex: 1; }
   .sbody { overflow: auto; padding: 8px 20px 32px; flex: 1; min-height: 0; }
   h3 { margin: 20px 0 8px; font-size: var(--fs-base); text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
-  .override { padding: 8px 0 0; min-height: 74px; align-content: flex-start; display: flex; flex-wrap: wrap; gap: 0 12px; align-items: center; }
+  .override { padding: 8px 0 0; min-height: 56px; align-content: flex-start; display: flex; flex-wrap: wrap; gap: 0 12px; align-items: center; }
+  .override + h3 { margin-top: 15px; }
   .hint { margin: 0; font-size: var(--fs-base); flex-basis: 100%; }
   .check { display: flex; gap: 8px; align-items: center; min-height: 32px; }
   .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
-  .swatch { min-height: 48px; border: 2px solid var(--border); border-radius: var(--radius); font-size: var(--fs-base); font-weight: 500; }
+  .swatch { min-height: 36px; border: 2px solid var(--border); border-radius: var(--radius); font-size: var(--fs-base); font-weight: 500; }
   .swatch[aria-checked='true'] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
   .swl.auto { background: linear-gradient(90deg, #000 50%, #fff 50%); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .fontsearch, .fonts { display: block; max-width: 600px; margin-left: auto; }

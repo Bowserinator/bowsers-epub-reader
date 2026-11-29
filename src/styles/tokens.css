@@ -5,7 +5,8 @@
   --topbar-target: 32px;
   --radius: 0;
   --target: 40px;
-  --control-h: 36px;
+  --control-h: 30px;
+  --row-h: 28px;
   --danger: #da1e28;
   --on-accent: #ffffff;
   --drawer-w: 380px;

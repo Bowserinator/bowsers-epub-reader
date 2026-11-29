@@ -360,7 +360,8 @@ img,svg{max-width:100%;}
 
   async displayHref(href: string) {
     const idx = this.findSpineIndex(href);
-    await this.rendition.display(idx >= 0 ? href : undefined);
+    const hash = href.indexOf('#');
+    await this.rendition.display(idx >= 0 ? this.spineItems[idx].href + (hash >= 0 ? href.slice(hash) : '') : undefined);
   }
 
   async seekPercent(pct: number) {

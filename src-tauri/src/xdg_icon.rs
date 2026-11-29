@@ -6,7 +6,13 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-const ICON_PNG: &[u8] = include_bytes!("../icons/icon.png");
+/// Icon sizes in pixels with their PNG data.
+const ICONS: &[(u32, &[u8])] = &[
+    (32, include_bytes!("../icons/32x32.png")),
+    (128, include_bytes!("../icons/128x128.png")),
+    (256, include_bytes!("../icons/128x128@2x.png")),
+    (512, include_bytes!("../icons/icon.png")),
+];
 
 fn user_data_home() -> Option<PathBuf> {
     std::env::var_os("XDG_DATA_HOME")
@@ -29,12 +35,17 @@ fn write_if_changed(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::write(path, bytes)
+    // Replacing the file, rather than rewriting it, makes icon caches notice the change.
+    let tmp = path.with_extension("tmp");
+    fs::write(&tmp, bytes)?;
+    fs::rename(&tmp, path)
 }
 
 fn install(data_home: &Path, app_id: &str, exe: &Path) -> io::Result<()> {
-    let icon = data_home.join("icons/hicolor/512x512/apps").join(format!("{app_id}.png"));
-    write_if_changed(&icon, ICON_PNG)?;
+    for (size, png) in ICONS {
+        let icon = data_home.join(format!("icons/hicolor/{size}x{size}/apps")).join(format!("{app_id}.png"));
+        write_if_changed(&icon, png)?;
+    }
     let entry = format!(
         "[Desktop Entry]\nType=Application\nName={APP_NAME}\nExec=\"{}\" %f\nIcon={app_id}\nStartupWMClass={app_id}\nNoDisplay=true\nTerminal=false\n",
         exe.display()

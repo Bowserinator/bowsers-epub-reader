@@ -73,7 +73,6 @@ case "$TARGET" in
     cp "${debs[0]}" build/flatpak-src/app.deb
     cp packaging/flatpak.yml build/flatpak-src/flatpak.yml
     cp packaging/io.github.bowsers.epubreader.metainfo.xml build/flatpak-src/
-    cp src-tauri/icons/icon.png build/flatpak-src/
     flatpak-builder --force-clean --default-branch=stable --repo=release/flatpak/repo build/flatpak-root build/flatpak-src/flatpak.yml
     flatpak build-bundle release/flatpak/repo release/flatpak/bowsers-epub-reader.flatpak io.github.bowsers.epubreader stable ;;
   *) usage; echo "Unknown target: $TARGET" >&2; exit 2 ;;

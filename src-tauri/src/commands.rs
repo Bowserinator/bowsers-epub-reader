@@ -61,16 +61,14 @@ pub fn get_launch_book(s: State<'_, Arc<AppState>>) -> R<Option<LaunchInfo>> {
     }
 }
 
-/// Opens a book chosen in the file dialog; one book per process.
+/// Opens a book chosen in the file dialog, replacing any book that is already open.
 #[tauri::command]
 pub async fn open_book(app: AppHandle, s: State<'_, Arc<AppState>>, path: String) -> R<LaunchInfo> {
-    if s.current()?.is_some() {
-        return Err("a book is already open in this window".into());
-    }
     let p = crate::epub::expand_tilde(std::path::Path::new(&path));
     let info = tauri::async_runtime::spawn_blocking(move || crate::epub::open_and_validate(&p))
         .await
         .map_err(|e| e.to_string())??;
+    s.current_query.store(0, Ordering::SeqCst);
     *s.book.write().map_err(|_| "state poisoned".to_string())? = Some(info.clone());
     if let Some(w) = tauri::Manager::get_webview_window(&app, "main") {
         let _ = w.set_title(&crate::window_title(Some(&info)));

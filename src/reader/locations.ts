@@ -2,7 +2,7 @@
 
 export interface TocNode { id: string; href: string; label: string; depth: number; spineIndex: number; fragment: string | null; subitems: TocNode[] }
 export interface Section { index: number; href: string; chars: number; words: number }
-export interface ChapterStart { title: string; spineIndex: number; fragment: string | null; startPct: number }
+export interface ChapterStart { title: string; fullTitle: string; spineIndex: number; fragment: string | null; startPct: number }
 
 export interface BookModel {
   sections: Section[];
@@ -17,6 +17,19 @@ export function flattenToc(nodes: TocNode[], out: TocNode[] = []): TocNode[] {
   return out;
 }
 
+/** Separates a chapter's name from its parents' names. */
+export const TITLE_SEPARATOR = ' · ';
+
+/** Nodes in reading order, each with its own name preceded by the names of its parents. */
+function withFullTitles(nodes: TocNode[], parents: string[] = [], out: { node: TocNode; fullTitle: string }[] = []) {
+  for (const n of nodes) {
+    const path = [...parents, n.label].filter((t, i, a) => t && t !== a[i - 1]);
+    out.push({ node: n, fullTitle: path.join(TITLE_SEPARATOR) });
+    withFullTitles(n.subitems, [...parents, n.label], out);
+  }
+  return out;
+}
+
 export function buildModel(sections: Section[], toc: TocNode[]): BookModel {
   const cum: number[] = [];
   let t = 0, w = 0;
@@ -24,12 +37,20 @@ export function buildModel(sections: Section[], toc: TocNode[]): BookModel {
   const total = Math.max(1, t);
   const seen = new Set<string>();
   const chapters: ChapterStart[] = [];
-  for (const n of flattenToc(toc)) {
+  const byKey = new Map<string, { start: ChapterStart; depth: number }>();
+  for (const { node: n, fullTitle } of withFullTitles(toc)) {
     if (n.spineIndex < 0 || n.spineIndex >= sections.length) continue;
     const key = `${n.spineIndex}#${n.fragment ?? ''}`;
-    if (seen.has(key)) continue;
+    if (seen.has(key)) {
+      // A nested entry at the same position names the position more precisely.
+      const first = byKey.get(key);
+      if (first && n.depth > first.depth) first.start.fullTitle = fullTitle;
+      continue;
+    }
     seen.add(key);
-    chapters.push({ title: n.label, spineIndex: n.spineIndex, fragment: n.fragment, startPct: cum[n.spineIndex] / total });
+    const start: ChapterStart = { title: n.label, fullTitle, spineIndex: n.spineIndex, fragment: n.fragment, startPct: cum[n.spineIndex] / total };
+    byKey.set(key, { start, depth: n.depth });
+    chapters.push(start);
   }
   chapters.sort((a, b) => a.startPct - b.startPct || a.spineIndex - b.spineIndex);
   return { sections, totalChars: total, totalWords: w, cumChars: cum, chapters };
