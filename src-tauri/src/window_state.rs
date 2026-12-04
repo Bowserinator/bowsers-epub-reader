@@ -92,8 +92,13 @@ fn store(dir: &Path, state: &WindowState) {
     }
 }
 
-/// The current geometry, or None while minimized or fullscreen. A maximized window keeps the size and position it
-/// had before it was maximized.
+/// True when the rect spans its whole monitor, as a window does part-way through being maximized.
+fn fills_screen(rect: &Rect, screen: &Option<Screen>) -> bool {
+    screen.as_ref().is_some_and(|s| rect.width >= s.area.width && rect.height >= s.area.height)
+}
+
+/// The current geometry, or None while minimized, fullscreen, or when nothing new can be learned. A maximized window
+/// keeps the size and position it had before it was maximized.
 fn capture(w: &WebviewWindow, previous: Option<&WindowState>) -> Option<WindowState> {
     if w.is_minimized().unwrap_or(false) || w.is_fullscreen().unwrap_or(false) {
         return None;
@@ -105,18 +110,20 @@ fn capture(w: &WebviewWindow, previous: Option<&WindowState>) -> Option<WindowSt
     let pos = w.outer_position().ok()?;
     let size = w.inner_size().ok()?;
     let screen = w.current_monitor().ok().flatten().as_ref().map(screen_of);
-    Some(WindowState { window: Rect { x: pos.x, y: pos.y, width: size.width, height: size.height }, screen, maximized })
+    let window = Rect { x: pos.x, y: pos.y, width: size.width, height: size.height };
+    if !maximized && previous.is_some() && fills_screen(&window, &screen) {
+        return None;
+    }
+    Some(WindowState { window, screen, maximized })
 }
 
+/// Restores the saved size and position. The maximized state is restored separately once the window is shown.
 fn apply(w: &WebviewWindow, saved: &WindowState) {
     let screens: Vec<Screen> = w.available_monitors().unwrap_or_default().iter().map(screen_of).collect();
     let primary = w.primary_monitor().ok().flatten().as_ref().map(screen_of);
     let Some(r) = restore_rect(saved, &screens, primary.as_ref()) else { return };
     let _ = w.set_size(PhysicalSize::new(r.width, r.height));
     let _ = w.set_position(PhysicalPosition::new(r.x, r.y));
-    if saved.maximized {
-        let _ = w.maximize();
-    }
 }
 
 fn update(w: &WebviewWindow, state: &Mutex<Option<WindowState>>) {
@@ -133,7 +140,12 @@ pub fn restore_and_track(w: &WebviewWindow, data_dir: PathBuf) {
         apply(w, s);
     }
     let _ = w.show();
-    let state = Arc::new(Mutex::new(saved));
+    // Maximizing after the window is sized and visible lets the window manager fit it to the usable screen area.
+    if saved.as_ref().is_some_and(|s| s.maximized) {
+        let _ = w.maximize();
+    }
+    let initial = saved.or_else(|| capture(w, None));
+    let state = Arc::new(Mutex::new(initial));
     let win = w.clone();
     w.on_window_event(move |event| match event {
         WindowEvent::Moved(_) | WindowEvent::Resized(_) => update(&win, &state),

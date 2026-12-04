@@ -1,11 +1,12 @@
-import { ipc, type Bookmark, type DictInfo, type Highlight, type Hit, type LaunchBook, type LookupResult } from './ipc';
+import { ipc, type Bookmark, type DictInfo, type Highlight, type Hit, type LaunchBook, type LookupResult, type StoreChange } from './ipc';
+import { HIGHLIGHT_FORMATS, formatHighlights, safeFileName, type HighlightFormat } from './exportHighlights';
 import { clamp, debounce, errorMessage, formatBytes, formatPage, isTypingTarget, offsetRect, pushCapped, uuid, type Rect } from './format';
 import {
   DEFAULT_SETTINGS, FONT_SIZE_MAX, FONT_SIZE_MIN, PAGE_GAP, PAGE_OUTER, THEME_COLORS, isOverridable, isScrollMode, isSpreadMode, parseOverrides, parseSettings,
   REMAINING_MODES, resolveTheme, validateValue, type ReaderMode, type ReaderSettings
 } from '../settings/defaults';
 import { fontFaceCss, fontStack } from '../settings/fontRegistry';
-import { MIN_SPREAD_WIDTH, ReaderEngine, type Appearance, type LocationInfo, type SelectionInfo } from '../reader/ReaderEngine';
+import { MIN_SPREAD_WIDTH, ReaderEngine, type Appearance, type FootnoteHover, type LocationInfo, type SelectionInfo } from '../reader/ReaderEngine';
 import {
   buildModel, chapterIndexAt, flattenToc, formatRemaining, percentAt, remainingWordsInBook, remainingWordsInChapter,
   type BookModel, type TocNode
@@ -13,7 +14,7 @@ import {
 import { buildPageMap, locatePage, measureBook, pageAtOffset, type PageGeometry, type PageMap } from '../reader/pageMap';
 
 export type Drawer = null | 'toc' | 'bookmarks' | 'highlights' | 'search';
-export type SettingsSection = 'appearance' | 'dictionaries' | 'about';
+export type SettingsSection = 'appearance' | 'dictionaries' | 'transfer' | 'about';
 
 const HOVER_LINGER_MS = 500;
 const LAYOUT_DEBOUNCE_MS = 150;
@@ -22,6 +23,7 @@ const MEASURE_DELAY_MS = 300;
 const EDIT_HISTORY_MAX = 10;
 const NAV_HISTORY_MAX = 10;
 const UNDO_NOTICE_MS = 2000;
+const REOPEN_TRANSFER_SETTINGS = 'reopen-transfer-settings';
 
 /** What it takes to reverse one bookmark or highlight edit. */
 interface Revert {
@@ -41,6 +43,7 @@ class App {
   info = $state<LaunchBook | null>(null);
 
   global = $state<ReaderSettings>({ ...DEFAULT_SETTINGS });
+  private lastBookDirectory: string | null = null;
   overrideEnabled = $state(false);
   overrides = $state<Partial<ReaderSettings>>({});
   effective = $derived<ReaderSettings>({ ...this.global, ...(this.overrideEnabled ? this.overrides : {}) });
@@ -95,6 +98,8 @@ class App {
   modeMenuOpen = $state(false);
   selection = $state.raw<(SelectionInfo & { existingId?: string }) | null>(null);
   contextMenu = $state.raw<{ x: number; y: number } | null>(null);
+  storeImport = $state.raw<StoreChange[] | null>(null);
+  footnote = $state.raw<{ rect: Rect; text: string; page: string } | null>(null);
   hover = $state.raw<{ rect: Rect; result: LookupResult | null; loading: boolean; word: string; error?: string } | null>(null);
 
   search = $state({ query: '', regex: false, caseSensitive: false, hits: [] as Hit[], running: false, error: null as string | null, total: 0, truncated: false, done: false });
@@ -157,10 +162,17 @@ class App {
       window.addEventListener('resize', () => (this.viewportWidth = window.innerWidth));
 
       const launch = await ipc.getLaunchBook();
-      this.global = parseSettings(await ipc.settingsGet().catch(() => ({})));
+      const storedSettings = await ipc.settingsGet().catch(() => ({}));
+      this.global = parseSettings(storedSettings);
+      this.lastBookDirectory = typeof storedSettings.lastBookDirectory === 'string' ? storedSettings.lastBookDirectory : null;
       ipc.listSystemFonts().then((f) => (this.systemFonts = f)).catch(() => {});
       this.refreshDictionaries();
       if (!launch) { this.phase = 'empty'; return; }
+      if (sessionStorage.getItem(REOPEN_TRANSFER_SETTINGS) === '1') {
+        sessionStorage.removeItem(REOPEN_TRANSFER_SETTINGS);
+        this.settingsSection = 'transfer';
+        this.settingsOpen = true;
+      }
       await this.loadBook(launch);
     } catch (e) {
       this.error = errorMessage(e);
@@ -172,23 +184,38 @@ class App {
     this.openError = null;
     const switching = this.phase === 'ready';
     try {
-      const path = await ipc.pickBook();
+      const path = await ipc.pickBook(this.lastBookDirectory);
       if (!path) return;
       if (switching) {
         // Reloading the interface starts the new book from a clean state.
         await this.flushAndWait();
         await ipc.openBook(path);
+        await this.rememberBookDirectory(path);
         window.location.reload();
         return;
       }
       this.phase = 'loading';
       const info = await ipc.openBook(path);
+      await this.rememberBookDirectory(path);
       await this.loadBook(info);
     } catch (e) {
       if (switching) { this.notify(`Could not open book: ${errorMessage(e)}`); return; }
       this.openError = errorMessage(e);
       this.phase = 'empty';
     }
+  }
+
+  private async rememberBookDirectory(path: string) {
+    const separator = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+    if (separator < 0) return;
+    const directory = separator === 0
+      ? path.slice(0, 1)
+      : separator === 2 && /^[a-zA-Z]:[\\/]/.test(path)
+        ? path.slice(0, 3)
+        : path.slice(0, separator);
+    if (directory === this.lastBookDirectory) return;
+    this.lastBookDirectory = directory;
+    await ipc.settingsUpdate({ lastBookDirectory: directory }).catch(this.fail('save the last book folder'));
   }
 
   private async loadBook(launch: LaunchBook) {
@@ -217,6 +244,8 @@ class App {
         onHoverWord: (w) => this.onHoverWord(w),
         onSwipe: (d) => this.turn(d === 'left' ? 'right' : 'left'),
         onWheelPage: (d) => (d > 0 ? this.next() : this.prev()),
+        onFootnote: (f) => this.onFootnote(f),
+        footnotesEnabled: () => this.effective.hoverFootnotes,
         hoverEnabled: () => this.effective.hoverDefine && this.dictionaries.some((d) => d.enabled),
         locale: () => this.info?.language ?? 'en',
         onBookPointerDown: () => { this.dismissHover(); this.modeMenuOpen = false; this.closePanels(); this.closeContextMenu(); }
@@ -586,8 +615,8 @@ class App {
     if (forward) this.next(); else this.prev();
   }
 
-  next() { this.hover = null; this.engine?.next(); }
-  prev() { this.hover = null; this.engine?.prev(); }
+  next() { this.hover = null; this.footnote = null; this.engine?.next(); }
+  prev() { this.hover = null; this.footnote = null; this.engine?.prev(); }
   home() { return this.jump(() => this.engine?.seekPercent(0)); }
   end() { return this.jump(() => this.engine?.seekPercent(0.9999)); }
 
@@ -686,6 +715,57 @@ class App {
   bookmarkView(b: Bookmark): { title: string; page: string } {
     const p = this.cfiPlace(b.cfi, b.chapterHref);
     return { title: p.chapter || b.label || 'Bookmark', page: p.page };
+  }
+
+  async exportStore() {
+    try {
+      await this.flushAndWait();
+      if (await ipc.storeExport()) this.notify('Exported.', false, 3000);
+    } catch (e) { this.fail('export your data')(e); }
+  }
+
+  async previewStoreImport() {
+    try {
+      await this.flushAndWait();
+      const changes = await ipc.storeImportPreview();
+      if (changes === null) return;
+      if (!changes.length) { this.notify('Nothing to import: that file adds nothing new.', false, 4000); return; }
+      this.storeImport = changes;
+    } catch (e) { this.fail('read that file')(e); }
+  }
+
+  cancelStoreImport() { this.storeImport = null; }
+
+  async confirmStoreImport() {
+    try {
+      await this.flushAndWait();
+      await ipc.storeImportApply();
+      this.storeImport = null;
+      sessionStorage.setItem(REOPEN_TRANSFER_SETTINGS, '1');
+      window.location.reload();
+    } catch (e) { this.storeImport = null; this.fail('import your data')(e); }
+  }
+
+  async exportHighlights(id: HighlightFormat) {
+    const fmt = HIGHLIGHT_FORMATS.find((f) => f.id === id);
+    if (!fmt || !this.highlights.length) return;
+    try {
+      const rows = [];
+      for (const h of this.highlightsInOrder) {
+        rows.push({ chapter: this.highlightView(h).chapter, page: await this.pageOfCfi(h.cfiRange), color: h.color, text: h.selectedText, date: h.createdAt.slice(0, 10) });
+      }
+      const contents = formatHighlights(id, { title: this.bookTitle, author: this.info?.author ?? '' }, rows);
+      const saved = await ipc.exportText({ defaultName: `${safeFileName(`${this.bookTitle} highlights`)}.${fmt.ext}`, filterName: fmt.filter, extension: fmt.ext, contents });
+      if (saved) this.notify('Highlights exported.', false, 3000);
+    } catch (e) { this.fail('export highlights')(e); }
+  }
+
+  /** The page label for a position, waiting for it to be worked out if needed. */
+  private async pageOfCfi(cfi: string): Promise<string> {
+    const label = this.engine?.pageListLabel(cfi) ?? null;
+    if (label !== null) return label;
+    const pm = this.pageMap, pos = pm ? await this.engine?.textPositionOfCfi(cfi) : null;
+    return pm && pos ? String(pageAtOffset(pm, pos.spineIndex, pos.offset)) : '';
   }
 
   highlightView(h: Highlight): { chapter: string; page: string } { return this.cfiPlace(h.cfiRange, h.spineHref); }
@@ -836,6 +916,7 @@ class App {
   private hoverLinger: number | undefined;
   private hoverHeld = false;
   private onHoverWord(w: { word: string; context: string; rect: DOMRect; frameRect: DOMRect; cfi: string } | null) {
+    if (this.footnote) return;
     clearTimeout(this.hoverLinger);
     if (!this.hover) this.hoverHeld = false;
     if (this.hoverHeld) return;
@@ -862,7 +943,40 @@ class App {
     }
   }
 
-  dismissHover() { clearTimeout(this.hoverLinger); this.hoverSeq++; this.hover = null; this.engine?.setTempHover(null); }
+  dismissHover() {
+    clearTimeout(this.hoverLinger);
+    clearTimeout(this.footnoteLinger);
+    this.hoverSeq++;
+    this.hover = null;
+    this.footnote = null;
+    this.footnoteHeld = false;
+    this.engine?.setTempHover(null);
+  }
+
+  private footnoteLinger: number | undefined;
+  private footnoteHeld = false;
+  private onFootnote(f: FootnoteHover | null) {
+    clearTimeout(this.footnoteLinger);
+    if (!this.footnote) this.footnoteHeld = false;
+    if (this.footnoteHeld) return;
+    if (!f) {
+      if (this.footnote) this.footnoteLinger = window.setTimeout(() => this.dismissHover(), HOVER_LINGER_MS);
+      return;
+    }
+    this.dismissHover();
+    const label = (f.cfi ? this.engine?.pageListLabel(f.cfi) : null) ?? (this.pageMap ? String(pageAtOffset(this.pageMap, f.spineIndex, f.offset)) : '');
+    this.footnote = { rect: f.rect, text: f.text, page: label === '' ? '' : formatPage(label) };
+  }
+
+  /** Keeps the footnote popup open while the pointer is over it. */
+  holdFootnote() { clearTimeout(this.footnoteLinger); this.footnoteHeld = true; }
+
+  /** Closes the footnote popup shortly after the pointer leaves it. */
+  releaseFootnote() {
+    this.footnoteHeld = false;
+    clearTimeout(this.footnoteLinger);
+    this.footnoteLinger = window.setTimeout(() => this.dismissHover(), HOVER_LINGER_MS);
+  }
 
   /** Keeps the definition popup open while the pointer is over it. */
   holdHover() { clearTimeout(this.hoverLinger); this.hoverHeld = true; }
@@ -959,8 +1073,9 @@ class App {
     const done = () => { e.preventDefault(); e.stopPropagation(); };
 
     if (k === 'Escape') {
+      if (this.storeImport) { this.cancelStoreImport(); done(); return; }
       if (this.contextMenu) { this.closeContextMenu(); done(); return; }
-      if (this.hover) { this.dismissHover(); done(); return; }
+      if (this.hover || this.footnote) { this.dismissHover(); done(); return; }
       if (this.modeMenuOpen) { this.modeMenuOpen = false; done(); return; }
       if (this.goToOpen) { this.goToOpen = false; done(); return; }
       if (this.bookInfoOpen) { this.bookInfoOpen = false; done(); return; }

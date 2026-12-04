@@ -25,11 +25,14 @@ export interface LookupResult { found: boolean; matchedChars: number; entries: L
 
 type Json = Record<string, unknown>;
 
+/** One line of the import preview; a null side means the value is absent there. */
+export interface StoreChange { key: string; old: string | null; new: string | null }
+
 export const ipc = {
   getLaunchBook: () => invoke<LaunchBook | null>('get_launch_book'),
   openBook: (path: string) => invoke<LaunchBook>('open_book', { path }),
-  pickBook: async (): Promise<string | null> => {
-    const r = await openDialog({ multiple: false, directory: false, filters: [{ name: 'EPUB books', extensions: ['epub'] }] });
+  pickBook: async (defaultPath?: string | null): Promise<string | null> => {
+    const r = await openDialog({ multiple: false, directory: false, defaultPath: defaultPath ?? undefined, filters: [{ name: 'EPUB books', extensions: ['epub'] }] });
     return typeof r === 'string' ? r : null;
   },
   readBookBytes: () => invoke<ArrayBuffer>('read_book_bytes'),
@@ -58,6 +61,11 @@ export const ipc = {
   searchQuery: (args: { queryId: number; pattern: string; regex: boolean; caseSensitive: boolean }) =>
     invoke<QueryDone>('search_query', { args }),
   searchCancel: () => invoke<void>('search_cancel'),
+  storeExport: () => invoke<boolean>('store_export'),
+  storeImportPreview: () => invoke<StoreChange[] | null>('store_import_preview'),
+  storeImportApply: () => invoke<void>('store_import_apply'),
+  exportText: (args: { defaultName: string; filterName: string; extension: string; contents: string }) =>
+    invoke<boolean>('export_text', args),
   onSearchBatch: (cb: (b: { queryId: number; hits: Hit[] }) => void): Promise<UnlistenFn> =>
     listen<{ queryId: number; hits: Hit[] }>('search-batch', (e) => cb(e.payload)),
   pickDictionaryFiles: async (directory: boolean): Promise<string[]> => {

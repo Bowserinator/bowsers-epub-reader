@@ -11,12 +11,17 @@ use std::time::Duration;
 const BUSY_TIMEOUT: Duration = Duration::from_millis(5000);
 const MIGRATIONS: &[(i64, &str)] = &[(1, include_str!("../migrations/001_initial.sql"))];
 
+/// Newest schema version this build understands.
+pub fn latest_schema_version() -> i64 {
+    MIGRATIONS.last().map(|m| m.0).unwrap_or(0)
+}
+
 /// Settings keys the UI may write.
 pub const SETTING_KEYS: &[&str] = &[
     "theme", "fontFamilyId", "fontSizePx", "lineHeight", "textAlign", "pageMarginPx", "readerMode", "pageSurface",
     "showChapterRunningHeader", "showPageNumber", "hoverDefine", "dictionaryMode", "activeDictionaryIds", "autoHideControls",
     "readingSpeedWpm", "showTitle", "reducedAnimations", "remainingMode",
-    "closeSidebarOnNavigation",
+    "closeSidebarOnNavigation", "hoverFootnotes", "lastBookDirectory",
 ];
 /// Keys a book may override, plus the enable flag.
 pub const OVERRIDE_KEYS: &[&str] = &[
@@ -66,7 +71,7 @@ impl Db {
         let current: i64 = conn
             .query_row("SELECT COALESCE(MAX(version),0) FROM schema_migrations", [], |r| r.get(0))
             .map_err(|e| e.to_string())?;
-        let latest = MIGRATIONS.last().map(|m| m.0).unwrap_or(0);
+        let latest = latest_schema_version();
         if current >= latest {
             return Ok(());
         }

@@ -57,6 +57,8 @@ input[type='checkbox']:checked::before { transform: scale(1); }
 .btn { border: 1px solid var(--border); background: var(--bg); border-radius: var(--radius); padding: 0 14px; min-height: var(--control-h); }
 .btn:hover { background: var(--hover); }
 .btn.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.btn:disabled { color: color-mix(in srgb, var(--muted) 50%, var(--bg)); cursor: not-allowed; }
+.btn:disabled:hover { background: var(--bg); }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .seg button { border: 0; background: transparent; padding: 0 14px; min-height: var(--control-h); }
 .seg button[aria-checked='true'] { background: var(--accent); color: var(--on-accent); }

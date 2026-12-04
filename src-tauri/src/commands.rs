@@ -4,6 +4,7 @@ use crate::dict::{self, DictInfo, ImportResult, LookupArgs, LookupResult};
 use crate::epub::{BookInfo, MAX_BOOK_BYTES};
 use crate::persistence::{BookState, Bookmark, Db, Highlight};
 use crate::search::{self, IndexSummary, QueryArgs, QueryDone};
+use crate::transfer::{self, Change};
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -22,6 +23,8 @@ pub struct AppState {
     pub data_dir: PathBuf,
     pub lru: Mutex<dict::Lru>,
     pub current_query: AtomicU64,
+    /// Store file chosen for import and awaiting the user's confirmation.
+    pub pending_import: Mutex<Option<PathBuf>>,
 }
 
 impl AppState {
@@ -220,3 +223,73 @@ pub async fn search_query(app: AppHandle, s: State<'_, Arc<AppState>>, args: Que
 
 #[tauri::command]
 pub fn search_cancel(s: State<'_, Arc<AppState>>) { s.current_query.store(0, Ordering::SeqCst); }
+
+const MAX_EXPORT_BYTES: usize = 64 << 20;
+const EXPORT_EXTENSIONS: &[&str] = &["csv", "md", "txt"];
+
+fn pick_save_path(app: &AppHandle, name: &str, filter: &str, extensions: &[&str]) -> R<Option<PathBuf>> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = app.dialog().file().set_file_name(name).add_filter(filter, extensions).blocking_save_file();
+    picked.map(|p| p.into_path().map_err(|e| e.to_string())).transpose()
+}
+
+fn pick_open_path(app: &AppHandle, filter: &str, extensions: &[&str]) -> R<Option<PathBuf>> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = app.dialog().file().add_filter(filter, extensions).blocking_pick_file();
+    picked.map(|p| p.into_path().map_err(|e| e.to_string())).transpose()
+}
+
+/// Asks where to save, then writes the store there. False when the dialog was cancelled.
+#[tauri::command]
+pub async fn store_export(app: AppHandle, s: State<'_, Arc<AppState>>) -> R<bool> {
+    let st = s.inner().clone();
+    let name = format!("bowsers-store-{}.db", &crate::persistence::now_iso()[..10]);
+    tauri::async_runtime::spawn_blocking(move || -> R<bool> {
+        let Some(dest) = pick_save_path(&app, &name, "Bowser's store", &["db"])? else { return Ok(false) };
+        transfer::export_store(&st.db, &dest)?;
+        Ok(true)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Asks for a store file and lists what importing it would change. None when the dialog was cancelled.
+#[tauri::command]
+pub async fn store_import_preview(app: AppHandle, s: State<'_, Arc<AppState>>) -> R<Option<Vec<Change>>> {
+    let st = s.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || -> R<Option<Vec<Change>>> {
+        let Some(path) = pick_open_path(&app, "Bowser's store", &["db"])? else { return Ok(None) };
+        let changes = transfer::merge_store(&st.db, &path, false)?;
+        *st.pending_import.lock().map_err(|_| "state poisoned".to_string())? = Some(path);
+        Ok(Some(changes))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Merges the store that the last preview was made for.
+#[tauri::command]
+pub async fn store_import_apply(s: State<'_, Arc<AppState>>) -> R<()> {
+    let st = s.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || -> R<()> {
+        let path = st.pending_import.lock().map_err(|_| "state poisoned".to_string())?.take();
+        let path = path.ok_or_else(|| "no import is waiting for confirmation".to_string())?;
+        transfer::merge_store(&st.db, &path, true).map(|_| ())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Asks where to save a text export, then writes it there. False when the dialog was cancelled.
+#[tauri::command]
+pub async fn export_text(app: AppHandle, default_name: String, filter_name: String, extension: String, contents: String) -> R<bool> {
+    if !EXPORT_EXTENSIONS.contains(&extension.as_str()) { return Err("unsupported export format".into()); }
+    if contents.len() > MAX_EXPORT_BYTES { return Err("export too large".into()); }
+    tauri::async_runtime::spawn_blocking(move || -> R<bool> {
+        let Some(dest) = pick_save_path(&app, &default_name, &filter_name, &[extension.as_str()])? else { return Ok(false) };
+        std::fs::write(&dest, contents).map_err(|e| format!("cannot write the file: {e}"))?;
+        Ok(true)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

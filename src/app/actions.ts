@@ -4,6 +4,7 @@ import type { Rect } from './format';
 export const PANEL_SLIDE_MS = 100;
 export const TOAST_OUT_MS = 200;
 export const POPUP_MARGIN = 8;
+export const TOOLTIP_MAX_WIDTH = 360;
 
 /** Slides a side panel in from, and back out to, the given edge. */
 export function panelSlide(_node: HTMLElement, o: { from: 'left' | 'right'; enabled: boolean }) {
@@ -46,7 +47,8 @@ export function placeAtPoint(x: number, y: number, w: number, h: number, margin 
  */
 export function placeTooltip(anchor: Rect, w: number, h: number, margin = POPUP_MARGIN, gap = 6) {
   const vw = window.innerWidth, vh = window.innerHeight;
-  const left = fit((anchor.left + anchor.right) / 2 - w / 2, w, vw, margin);
+  const width = Math.min(w, Math.max(0, vw - margin * 2));
+  const left = fit((anchor.left + anchor.right) / 2 - width / 2, width, vw, margin);
   const spaceAbove = anchor.top - gap - margin, spaceBelow = vh - anchor.bottom - gap - margin;
   let below = (anchor.top + anchor.bottom) / 2 < vh / 2;
   if (below && h > spaceBelow && spaceAbove > spaceBelow) below = false;

@@ -49,6 +49,7 @@ export const settingSchemas = {
   showPageNumber: z.boolean(),
   showTitle: z.boolean(),
   hoverDefine: z.boolean(),
+  hoverFootnotes: z.boolean(),
   dictionaryMode: z.enum(['auto', 'manual']),
   activeDictionaryIds: z.array(z.string().max(64)).max(64),
   autoHideControls: z.boolean(),
@@ -71,6 +72,7 @@ export interface ReaderSettings {
   showPageNumber: boolean;
   showTitle: boolean;
   hoverDefine: boolean;
+  hoverFootnotes: boolean;
   dictionaryMode: 'auto' | 'manual';
   activeDictionaryIds: string[];
   autoHideControls: boolean;
@@ -93,6 +95,7 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   showPageNumber: true,
   showTitle: true,
   hoverDefine: true,
+  hoverFootnotes: true,
   dictionaryMode: 'auto',
   activeDictionaryIds: [],
   autoHideControls: false,

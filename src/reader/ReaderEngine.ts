@@ -6,6 +6,7 @@ import type { PageGeometry } from './pageMap';
 import { attachSwipe, wheelPager } from './touch';
 import { subtractRange } from './rangeMath';
 import { attachHover, type HoverWord } from './hoverDefine';
+import { attachFootnoteHover, findById, isNoteLink, linkTarget, notePreview, textOffsetOf } from './footnotes';
 import { isTypingTarget, offsetRect, type Rect } from '../app/format';
 import { installChapterSpread, midSpineAnchors, type ChapterSpreadHandle } from './chapterSpread';
 
@@ -28,6 +29,8 @@ export interface SelectionInfo {
   spineHref: string; prefix: string; suffix: string;
 }
 
+export interface FootnoteHover { text: string; spineIndex: number; offset: number; cfi: string | null; rect: Rect }
+
 export interface EngineHandlers {
   onRelocated(l: LocationInfo): void;
   onSelected(s: SelectionInfo): void;
@@ -37,7 +40,9 @@ export interface EngineHandlers {
   onHoverWord(w: HoverWord & { frameRect: DOMRect; cfi: string } | null): void;
   onSwipe(dir: 'left' | 'right'): void;
   onWheelPage(dir: 1 | -1): void;
+  onFootnote(f: FootnoteHover | null): void;
   hoverEnabled(): boolean;
+  footnotesEnabled(): boolean;
   locale(): string;
   onBookPointerDown(): void;
 }
@@ -98,6 +103,7 @@ export class ReaderEngine {
   private markTimer?: number;
   private settleTimer?: number;
   private hoverCfi: string | null = null;
+  private footnoteSeq = 0;
 
   constructor(h: EngineHandlers) { this.h = h; }
 
@@ -300,7 +306,38 @@ img,svg{max-width:100%;}
         this.h.onHoverWord({ ...w, frameRect: frameRect(), cfi });
       }
     });
-    this.cleanups.set(contents, () => { offGest(); offHover(); doc.removeEventListener('wheel', wheel); doc.removeEventListener('keydown', kd); doc.removeEventListener('pointerdown', pd, true); doc.removeEventListener('mousedown', pd, true); doc.removeEventListener('contextmenu', ctx, true); doc.removeEventListener('selectionchange', sc); });
+    const offNotes = attachFootnoteHover(doc, {
+      enabled: () => this.h.footnotesEnabled(),
+      onCancel: () => { this.footnoteSeq++; this.h.onFootnote(null); },
+      onLink: async (link) => {
+        const seq = ++this.footnoteSeq;
+        const note = await this.previewFootnote(contents, link).catch(() => null);
+        if (!note || seq !== this.footnoteSeq || this.destroyed) return;
+        this.h.onFootnote({ ...note, rect: offsetRect(link.getBoundingClientRect(), frameRect()) });
+      }
+    });
+    this.cleanups.set(contents, () => { offGest(); offHover(); offNotes(); doc.removeEventListener('wheel', wheel); doc.removeEventListener('keydown', kd); doc.removeEventListener('pointerdown', pd, true); doc.removeEventListener('mousedown', pd, true); doc.removeEventListener('contextmenu', ctx, true); doc.removeEventListener('selectionchange', sc); });
+  }
+
+  private async previewFootnote(contents: any, link: HTMLAnchorElement): Promise<Omit<FootnoteHover, 'rect'> | null> {
+    const from: string | undefined = this.spineItems[contents.sectionIndex]?.href;
+    const target = from === undefined ? null : linkTarget(link.getAttribute('href') ?? '', from);
+    if (!target) return null;
+    const spineIndex = this.findSpineIndex(target.path);
+    if (spineIndex < 0) return null;
+    const section = this.book.spine.get(spineIndex);
+    let doc: Document = contents.document;
+    if (spineIndex !== contents.sectionIndex) {
+      await section.load(this.book.load.bind(this.book));
+      doc = section.document;
+    }
+    const el = findById(doc, target.id);
+    if (!el || !isNoteLink(link, el)) return null;
+    const text = notePreview(el, link.textContent ?? '');
+    if (!text) return null;
+    let cfi: string | null = null;
+    try { cfi = section.cfiFromElement(el); } catch { /* page falls back to the text offset */ }
+    return { text, spineIndex, offset: textOffsetOf(doc, el), cfi };
   }
 
   private onRelocated(loc: any) {

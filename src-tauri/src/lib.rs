@@ -5,6 +5,7 @@ pub mod epub;
 pub mod fonts;
 pub mod persistence;
 pub mod search;
+pub mod transfer;
 pub mod window_state;
 #[cfg(target_os = "linux")]
 mod xdg_icon;
@@ -51,6 +52,7 @@ pub fn run(book: Option<epub::BookInfo>) {
                 data_dir: data_dir.clone(),
                 lru: Mutex::new(dict::Lru::new(256)),
                 current_query: AtomicU64::new(0),
+                pending_import: Mutex::new(None),
             }));
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.set_title(&title);
@@ -86,6 +88,10 @@ pub fn run(book: Option<epub::BookInfo>) {
             commands::search_build_index,
             commands::search_query,
             commands::search_cancel,
+            commands::store_export,
+            commands::store_import_preview,
+            commands::store_import_apply,
+            commands::export_text,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Bowser's Epub Reader");

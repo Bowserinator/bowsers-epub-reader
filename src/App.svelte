@@ -13,6 +13,8 @@
   import ShortcutsModal from './components/ShortcutsModal.svelte';
   import ContextMenu from './components/ContextMenu.svelte';
   import DefineTooltip from './components/DefineTooltip.svelte';
+  import FootnoteTooltip from './components/FootnoteTooltip.svelte';
+  import ImportStoreDialog from './components/ImportStoreDialog.svelte';
   import EmptyState from './components/EmptyState.svelte';
   import ErrorView from './components/ErrorView.svelte';
 
@@ -21,7 +23,7 @@
     const kd = (e: KeyboardEvent) => app.handleKey(e);
     const pd = (e: PointerEvent) => {
       const target = e.target as HTMLElement | null;
-      if (app.hover && !target?.closest?.('.def')) app.dismissHover();
+      if ((app.hover || app.footnote) && !target?.closest?.('.def, .fn')) app.dismissHover();
       if (app.contextMenu && !target?.closest?.('.ctx')) app.closeContextMenu();
       if (app.modeMenuOpen && !target?.closest?.('.modewrap')) app.modeMenuOpen = false;
       if (!app.drawer && !app.settingsOpen) return;
@@ -84,19 +86,22 @@
   {#if app.notice}
     <div class="toast popover" class:error={app.noticeIsError} role="status" out:toastOut={{ enabled: !app.global.reducedAnimations }}>
       <span>{app.notice}</span>
-      <button class="btn" onclick={() => (app.notice = null)}>OK</button>
+      <button class="toast-action" onclick={() => (app.notice = null)}>OK</button>
     </div>
   {/if}
   {#if app.contextMenu}<ContextMenu />{/if}
   {#if app.hover}<DefineTooltip />{/if}
+  {#if app.footnote}<FootnoteTooltip />{/if}
   {#if app.goToOpen}<GoToDialog />{/if}
   {#if app.bookInfoOpen}<BookInfoDialog />{/if}
   {#if app.shortcutsOpen}<ShortcutsModal />{/if}
+  {#if app.storeImport}<ImportStoreDialog />{/if}
 {/if}
 
 <style>
   .boot { height: 100%; display: flex; align-items: center; justify-content: center; }
   .toast { left: 50%; transform: translateX(-50%); bottom: 76px; padding: 8px 12px; display: flex; gap: 12px; align-items: center; max-width: 90vw; z-index: 70; }
+  .toast :global(.toast-action) { border: 0; border-radius: 4px; background: transparent; color: var(--accent); font-size: 14px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; padding: 0 8px; min-height: 36px; }
+  .toast :global(.toast-action:hover) { background: var(--hover); }
   .toast.error { background: #ffd9d9; color: #3a1111; border-color: #e8a5a5; }
-  .toast.error :global(.btn) { background: #fff0f0; color: inherit; border-color: #e8a5a5; }
 </style>

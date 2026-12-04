@@ -17,11 +17,12 @@
   } from '../settings/defaults';
   import { BOOK_FONT_ID, bundledFonts, pangramFor, systemId } from '../settings/fontRegistry';
   import { panelSlide } from '../app/actions';
+  import { HIGHLIGHT_FORMATS } from '../app/exportHighlights';
   import Empty from './Empty.svelte';
 
   const e = $derived(app.effective);
   const SECTIONS: { id: SettingsSection; label: string }[] = [
-    { id: 'appearance', label: 'Appearance' }, { id: 'dictionaries', label: 'Dictionaries' }, { id: 'about', label: 'About' }
+    { id: 'appearance', label: 'Appearance' }, { id: 'dictionaries', label: 'Dictionaries' }, { id: 'transfer', label: 'Export / Import' }, { id: 'about', label: 'About' }
   ];
   const THEME_LABEL: Record<string, string> = { auto: 'Auto', white: 'White', sepia: 'Sepia', 'light-blue': 'Light blue', charcoal: 'Charcoal', black: 'Black' };
   const SURFACE_LABEL: Record<PageSurface, string> = { gap: 'Gap', 'gap-shadow': 'Gap + shadow', 'no-gap': 'No gap' };
@@ -170,6 +171,9 @@
 
         <h3>Dictionary</h3>
         <label class="check"><input type="checkbox" checked={app.global.hoverDefine} onchange={(ev) => app.set('hoverDefine', ev.currentTarget.checked)} /> Hover to define (after 1 second)</label>
+
+        <h3>Footnotes</h3>
+        <label class="check"><input type="checkbox" checked={app.global.hoverFootnotes} onchange={(ev) => app.set('hoverFootnotes', ev.currentTarget.checked)} /> Preview footnotes on hover</label>
         <p><button class="btn" onclick={() => (app.shortcutsOpen = true)}>Keyboard shortcuts</button></p>
 
         <h3>Accessibility</h3>
@@ -209,6 +213,21 @@
         {:else}
           <Empty icon={BookIcon} text="No dictionaries installed; import a StarDict dictionary." />
         {/if}
+      {:else if app.settingsSection === 'transfer'}
+        <h3>Import/Export Settings</h3>
+        <div class="actions">
+          <button class="btn" onclick={() => app.exportStore()}><Upload size={16} /> Export…</button>
+          <button class="btn" onclick={() => app.previewStoreImport()}><Upload size={16} style="transform: rotate(180deg)" /> Import…</button>
+        </div>
+        <p class="muted hint">Export saves your settings, reading positions, bookmarks and highlights to a file. Import merges such a file into this one; imported values replace the current ones.</p>
+
+        <h3>Export Highlights</h3>
+        <div class="actions">
+          {#each HIGHLIGHT_FORMATS as f}
+            <button class="btn" disabled={!app.highlights.length} onclick={() => app.exportHighlights(f.id)}>Export as {f.label}</button>
+          {/each}
+        </div>
+        {#if !app.highlights.length}<p class="muted hint">You have no highlights in the current book</p>{/if}
       {:else}
         <article class="about">{@html about}</article>
         <p class="muted">Version {__APP_VERSION__}</p>
