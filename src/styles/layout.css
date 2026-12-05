@@ -59,6 +59,7 @@ input[type='checkbox']:checked::before { transform: scale(1); }
 .btn.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
 .btn:disabled { color: color-mix(in srgb, var(--muted) 50%, var(--bg)); cursor: not-allowed; }
 .btn:disabled:hover { background: var(--bg); }
+.btn.primary:disabled, .btn.primary:disabled:hover { background: color-mix(in srgb, var(--muted) 18%, var(--bg)); border-color: var(--border); filter: none; }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .seg button { border: 0; background: transparent; padding: 0 14px; min-height: var(--control-h); }
 .seg button[aria-checked='true'] { background: var(--accent); color: var(--on-accent); }
@@ -69,3 +70,5 @@ input[type='checkbox']:checked::before { transform: scale(1); }
 .dialog { background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 24px; min-width: min(420px, 92vw); max-width: 92vw; max-height: 86vh; overflow: auto; box-shadow: 0 10px 40px var(--shadow); }
 .dialog h2 { margin: 0 0 12px; font-size: var(--fs-heading); }
 input[type='text'], input[type='search'], input[type='number'] { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 0 10px; min-height: var(--control-h); width: 100%; }
+select { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 0 10px; min-height: var(--control-h); }
+select option { background: var(--bg); color: var(--fg); border-radius: 0; }

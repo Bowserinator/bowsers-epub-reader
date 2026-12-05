@@ -13,17 +13,26 @@
   import { ipc } from '../app/ipc';
   import {
     PAGE_SURFACES, TEXT_ALIGNS, THEMES, FONT_SIZE_MAX, FONT_SIZE_MIN, LINE_HEIGHT_MAX, LINE_HEIGHT_MIN, LINE_HEIGHT_STEP, PAGE_MARGIN_MAX, PAGE_MARGIN_MIN,
-    PAGE_MARGIN_STEP, WPM_MAX, WPM_MIN, THEME_COLORS, DEFAULT_SETTINGS, type PageSurface, type TextAlign
+    PAGE_MARGIN_STEP, TTS_PITCH_MAX, TTS_PITCH_MIN, SPEECH_OVERRIDE_KEYS, PRONUNCIATION_OVERRIDE_KEYS, WPM_MAX, WPM_MIN, THEME_COLORS, DEFAULT_SETTINGS, type PageSurface, type TextAlign
   } from '../settings/defaults';
   import { BOOK_FONT_ID, bundledFonts, pangramFor, systemId } from '../settings/fontRegistry';
   import { panelSlide } from '../app/actions';
   import { HIGHLIGHT_FORMATS } from '../app/exportHighlights';
+  import { TTS_HIGHLIGHTS, type TtsHighlight } from '../settings/defaults';
   import Empty from './Empty.svelte';
+  import Dropdown from './Dropdown.svelte';
 
   const e = $derived(app.effective);
+  $effect(() => { if (app.settingsSection === 'speech') void app.speech.loadVoices(); });
   const SECTIONS: { id: SettingsSection; label: string }[] = [
-    { id: 'appearance', label: 'Appearance' }, { id: 'dictionaries', label: 'Dictionaries' }, { id: 'transfer', label: 'Export / Import' }, { id: 'about', label: 'About' }
+    { id: 'appearance', label: 'Appearance' }, { id: 'dictionaries', label: 'Dictionaries' }, { id: 'speech', label: 'Speech' }, { id: 'transfer', label: 'Export / Import' }, { id: 'about', label: 'About' }
   ];
+  const voiceOptions = $derived([
+    { value: '', label: 'Automatic (book language)' },
+    ...app.speech.voices.map((v) => ({ value: v.id, label: `${v.name} (${v.language})` })),
+    ...(e.ttsVoiceId && !app.speech.voices.some((v) => v.id === e.ttsVoiceId) ? [{ value: e.ttsVoiceId, label: 'Unavailable voice' }] : [])
+  ]);
+  const HIGHLIGHT_LABEL: Record<TtsHighlight, string> = { word: 'Word', line: 'Line', off: 'Off' };
   const THEME_LABEL: Record<string, string> = { auto: 'Auto', white: 'White', sepia: 'Sepia', 'light-blue': 'Light blue', charcoal: 'Charcoal', black: 'Black' };
   const SURFACE_LABEL: Record<PageSurface, string> = { gap: 'Gap', 'gap-shadow': 'Gap + shadow', 'no-gap': 'No gap' };
 
@@ -64,6 +73,19 @@
     if (!confirm(`Remove “${title}”? The imported copy will be deleted (your original files are untouched).`)) return;
     await ipc.dictionaryRemove(id);
     await app.refreshDictionaries();
+  }
+  let newTerm = $state('');
+  let newSay = $state('');
+  function addPronunciation() {
+    const term = newTerm.trim(), say = newSay.trim();
+    if (!term || !say) return;
+    app.addPronunciation(term, say);
+    newTerm = '';
+    newSay = '';
+  }
+  function removePronunciation(term: string) {
+    if (!confirm(`Remove “${term}” from the pronunciation dictionary?`)) return;
+    app.removePronunciation(term);
   }
   function wpmInput(ev: Event) {
     const v = Number((ev.currentTarget as HTMLInputElement).value);
@@ -213,6 +235,67 @@
         {:else}
           <Empty icon={BookIcon} text="No dictionaries installed; import a StarDict dictionary." />
         {/if}
+      {:else if app.settingsSection === 'speech'}
+        <div class="override">
+          <label class="check"><input type="checkbox" checked={app.speechOverrideEnabled} onchange={(ev) => app.setSpeechOverrideEnabled(ev.currentTarget.checked)} /> Override for this book</label>
+          <button class="btn" style:visibility={app.speechOverrideEnabled || SPEECH_OVERRIDE_KEYS.some((k) => k in app.overrides) ? 'visible' : 'hidden'} onclick={() => app.resetSpeechOverride()}>Reset override</button>
+          <p class="muted hint">{app.speechOverrideEnabled ? 'Voice and pitch now apply to this book only.' : 'Voice and pitch apply to every book.'}</p>
+        </div>
+
+        <h3>Voice</h3>
+        {#if app.speech.voicesStatus === 'loading' || app.speech.voicesStatus === 'idle'}
+          <p class="muted hint">Looking for voices…</p>
+        {:else if app.speech.voicesStatus === 'none'}
+          <p class="muted hint">{app.speech.voicesError || 'No voices are installed on this system. Install a speech voice in your system settings.'}</p>
+        {:else}
+          <div class="rowctl">
+            <Dropdown label="Voice" minWidth="240px" options={voiceOptions} value={e.ttsVoiceId} onchange={(v) => app.setSpeechVoice(v)} />
+            <button class="btn" disabled={!e.ttsVoiceId} onclick={() => app.speech.previewVoice(e.ttsVoiceId)}>Play sample</button>
+          </div>
+          <p class="muted hint" style="margin-top:4px">Automatic lets the system pick a voice that matches the book’s language.</p>
+        {/if}
+
+        <h3>Pitch</h3>
+        <div class="rowctl">
+          <input type="range" min={TTS_PITCH_MIN} max={TTS_PITCH_MAX} step="0.05" value={e.ttsPitch} aria-label="Pitch"
+            oninput={(ev) => app.setSpeechPitch(Number(ev.currentTarget.value))} onchange={() => app.speech.restart()} />
+          <span class="val">{e.ttsPitch.toFixed(2)}</span>
+          <button class="btn" onclick={() => { app.setSpeechPitch(DEFAULT_SETTINGS.ttsPitch); app.speech.restart(); }}>Reset</button>
+        </div>
+
+        <h3>Highlighting</h3>
+        <div class="seg" role="radiogroup" aria-label="Highlight while reading">
+          {#each TTS_HIGHLIGHTS as h}
+            <button role="radio" aria-checked={app.global.ttsHighlight === h} onclick={() => app.setSpeechHighlight(h)}>{HIGHLIGHT_LABEL[h]}</button>
+          {/each}
+        </div>
+
+        <h3>Pronunciation</h3>
+        <div class="override">
+          <label class="check"><input type="checkbox" checked={app.pronunciationOverrideEnabled} onchange={(ev) => app.setPronunciationOverrideEnabled(ev.currentTarget.checked)} /> Override for this book</label>
+          <button class="btn" style:visibility={app.pronunciationOverrideEnabled || PRONUNCIATION_OVERRIDE_KEYS.some((k) => k in app.overrides) ? 'visible' : 'hidden'} onclick={() => app.resetPronunciationOverride()}>Reset override</button>
+          <p class="muted hint">{app.pronunciationOverrideEnabled ? 'These terms apply to this book only.' : 'These terms apply to every book.'}</p>
+        </div>
+        <form class="pronadd" onsubmit={(ev) => { ev.preventDefault(); addPronunciation(); }}>
+          <input type="text" maxlength="64" placeholder="Term" aria-label="Term" bind:value={newTerm} />
+          <input type="text" maxlength="128" placeholder="Pronounced as" aria-label="Pronounced as" bind:value={newSay} />
+          <button class="btn primary" type="submit" disabled={!newTerm.trim() || !newSay.trim()}>Add</button>
+        </form>
+        {#if e.ttsPronunciations.length}
+          <div class="pronwrap"><table class="pron">
+            <thead><tr><th scope="col">Term</th><th scope="col">Pronounced as</th><th scope="col"><span class="sr">Remove</span></th></tr></thead>
+            <tbody>
+              {#each e.ttsPronunciations as p (p.term)}
+                <tr>
+                  <td>{p.term}</td><td>{p.say}</td>
+                  <td class="act"><button class="icon-btn" aria-label="Remove {p.term}" title="Remove" onclick={() => removePronunciation(p.term)}><TrashCan size={16} /></button></td>
+                </tr>
+              {/each}
+            </tbody>
+          </table></div>
+        {:else}
+          <p class="muted hint">No terms yet. Add a word the voice gets wrong and how it should be said.</p>
+        {/if}
       {:else if app.settingsSection === 'transfer'}
         <h3>Import/Export Settings</h3>
         <div class="actions">
@@ -279,5 +362,12 @@
   .dhead { display: flex; justify-content: space-between; align-items: center; }
   .small { font-size: var(--fs-base); }
   .dctl { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 6px; font-size: var(--fs-base); }
+  .pronadd { display: flex; gap: 8px; align-items: center; max-width: 600px; margin: 8px 0; }
+  .pron { width: 100%; border-collapse: collapse; }
+  .pronwrap { max-width: 600px; max-height: 800px; overflow-y: auto; margin-top: 8px; }
+  .pron th, .pron td { text-align: left; padding: 1px 8px; border: 1px solid var(--border); }
+  .pron th { font-weight: 600; color: var(--muted); background: var(--bg); }
+  .pron td.act { width: 1%; padding: 0; text-align: center; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .about :global(table) { border-collapse: collapse; } .about :global(td), .about :global(th) { border: 1px solid var(--border); padding: 4px 8px; }
 </style>

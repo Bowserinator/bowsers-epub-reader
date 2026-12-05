@@ -3,6 +3,7 @@
   import { fade } from 'svelte/transition';
   import { app } from './app/app.svelte';
   import { PANEL_SLIDE_MS, toastOut } from './app/actions';
+  import { MediaKeys } from './app/mediaKeys';
   import TopBar from './components/TopBar.svelte';
   import BottomBar from './components/BottomBar.svelte';
   import Drawer from './components/Drawer.svelte';
@@ -15,6 +16,7 @@
   import DefineTooltip from './components/DefineTooltip.svelte';
   import FootnoteTooltip from './components/FootnoteTooltip.svelte';
   import ImportStoreDialog from './components/ImportStoreDialog.svelte';
+  import SpeechProblemDialog from './components/SpeechProblemDialog.svelte';
   import EmptyState from './components/EmptyState.svelte';
   import ErrorView from './components/ErrorView.svelte';
 
@@ -45,6 +47,14 @@
       window.removeEventListener('blur', blur); window.removeEventListener('contextmenu', ctx);
     };
   });
+
+  const mediaKeys = new MediaKeys({
+    play: () => { if (!app.speech.playing) app.speech.togglePlay(); },
+    pause: () => { if (app.speech.playing) app.speech.togglePlay(); },
+    next: () => void app.speech.skip(1),
+    previous: () => void app.speech.skip(-1)
+  });
+  $effect(() => { mediaKeys.sync(app.speech.enabled, app.speech.playing, app.bookTitle, app.info?.author ?? ''); });
 
   $effect(() => { document.documentElement.dataset.theme = app.resolvedTheme; });
 
@@ -96,6 +106,7 @@
   {#if app.bookInfoOpen}<BookInfoDialog />{/if}
   {#if app.shortcutsOpen}<ShortcutsModal />{/if}
   {#if app.storeImport}<ImportStoreDialog />{/if}
+  {#if app.speechProblem}<SpeechProblemDialog />{/if}
 {/if}
 
 <style>

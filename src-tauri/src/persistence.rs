@@ -21,12 +21,13 @@ pub const SETTING_KEYS: &[&str] = &[
     "theme", "fontFamilyId", "fontSizePx", "lineHeight", "textAlign", "pageMarginPx", "readerMode", "pageSurface",
     "showChapterRunningHeader", "showPageNumber", "hoverDefine", "dictionaryMode", "activeDictionaryIds", "autoHideControls",
     "readingSpeedWpm", "showTitle", "reducedAnimations", "remainingMode",
-    "closeSidebarOnNavigation", "hoverFootnotes", "lastBookDirectory",
+    "closeSidebarOnNavigation", "hoverFootnotes", "lastBookDirectory", "ttsSpeed", "ttsVoiceId", "ttsHighlight",
+    "ttsPitch", "ttsVolume", "ttsMuted", "ttsStopAt", "ttsSleepMinutes", "ttsPronunciations",
 ];
 /// Keys a book may override, plus the enable flag.
 pub const OVERRIDE_KEYS: &[&str] = &[
     "theme", "fontFamilyId", "fontSizePx", "lineHeight", "textAlign", "pageMarginPx", "readerMode", "pageSurface",
-    "showChapterRunningHeader", "showPageNumber", "_enabled",
+    "showChapterRunningHeader", "showPageNumber", "_enabled", "ttsVoiceId", "ttsPitch", "_ttsEnabled", "ttsPronunciations", "_pronunciationEnabled",
 ];
 
 pub struct Db {
@@ -244,7 +245,9 @@ impl Db {
             tx.execute(
                 "INSERT INTO highlights(id,book_id,cfi_range,color,selected_text,quote_prefix,quote_suffix,spine_href,created_at,updated_at)
                  VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
-                 ON CONFLICT(id) DO UPDATE SET color=excluded.color, updated_at=excluded.updated_at",
+                 ON CONFLICT(id) DO UPDATE SET cfi_range=excluded.cfi_range, color=excluded.color, selected_text=excluded.selected_text,
+                   quote_prefix=excluded.quote_prefix, quote_suffix=excluded.quote_suffix, spine_href=excluded.spine_href,
+                   updated_at=excluded.updated_at",
                 params![h.id, book, h.cfi_range, h.color, h.selected_text, h.quote_prefix, h.quote_suffix, h.spine_href, h.created_at, h.updated_at],
             )?;
             tx.commit()

@@ -5,6 +5,7 @@ pub mod epub;
 pub mod fonts;
 pub mod persistence;
 pub mod search;
+pub mod speech;
 pub mod transfer;
 pub mod window_state;
 #[cfg(target_os = "linux")]
@@ -39,8 +40,12 @@ fn configure_webkit() {}
 pub fn run(book: Option<epub::BookInfo>) {
     configure_webkit();
     let title = window_title(book.as_ref());
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
+    let mut builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    // Without a speech service the plugin fails while loading, which would take the whole app down with it.
+    if speech::support().engine_installed {
+        builder = builder.plugin(tauri_plugin_tts::init());
+    }
+    builder
         .setup(move |app| {
             #[cfg(target_os = "linux")]
             xdg_icon::register(&app.config().identifier);
@@ -92,6 +97,7 @@ pub fn run(book: Option<epub::BookInfo>) {
             commands::store_import_preview,
             commands::store_import_apply,
             commands::export_text,
+            commands::speech_support,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Bowser's Epub Reader");

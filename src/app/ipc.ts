@@ -20,6 +20,7 @@ export interface DictInfo {
   dictId: string; title: string; sourceLang: string | null; targetLang: string | null; enabled: boolean;
   priority: number; entries: number; attribution: string; importedAt: string;
 }
+export interface SpeechSupport { platform: string; engineInstalled: boolean }
 export interface LookupEntry { dictId: string; dictTitle: string; headword: string; html: string; confidence: number }
 export interface LookupResult { found: boolean; matchedChars: number; entries: LookupEntry[] }
 
@@ -38,6 +39,7 @@ export const ipc = {
   readBookBytes: () => invoke<ArrayBuffer>('read_book_bytes'),
   saveReadingPosition: (bookId: string, cfi: string, percentage: number, spineHref: string | null) =>
     invoke<void>('save_reading_position', { bookId, cfi, percentage, spineHref }),
+  speechSupport: () => invoke<SpeechSupport>('speech_support'),
   settingsGet: () => invoke<Json>('settings_get'),
   settingsUpdate: (patch: Json) => invoke<void>('settings_update', { patch }),
   overrideList: (bookId: string) => invoke<Json>('book_override_list', { bookId }),

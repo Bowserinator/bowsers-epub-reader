@@ -2,7 +2,7 @@
   import { app } from '../app/app.svelte';
   import { onBackdrop, trap } from '../app/actions';
   const rows: [string, string][] = [
-    ['← / →', 'Previous / next page (reversed for right-to-left books)'], ['Space / Shift+Space', 'Next / previous page'],
+    ['← / →', 'Previous / next page (reversed for right-to-left books)'], ['Space / Shift+Space', 'Next / previous page (Space plays or pauses while read aloud is on)'], ['Space / K', 'Play / pause read aloud'], ['Click a word', 'Continue read aloud from that word'],
     ['PageDown / PageUp', 'Next / previous page'], ['Mouse wheel', 'Next / previous page (paged modes)'],
     ['Home / End', 'Start / end of book'], ['Ctrl+F', 'Search'],
     ['Ctrl+,', 'Settings'], ['Ctrl+B', 'Bookmark this page'], ['Ctrl+Z', 'Undo the last jump, bookmark or highlight change'], ['Click page edge', 'Previous / next page (left half / right half of the page area)'], ['Ctrl+= / Ctrl+- / Ctrl+0', 'Font size up / down / reset'],

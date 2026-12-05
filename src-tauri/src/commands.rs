@@ -107,6 +107,9 @@ pub fn save_reading_position(s: State<'_, Arc<AppState>>, book_id: String, cfi: 
 }
 
 #[tauri::command]
+pub fn speech_support() -> crate::speech::SpeechSupport { crate::speech::support() }
+
+#[tauri::command]
 pub fn settings_get(s: State<'_, Arc<AppState>>) -> R<HashMap<String, Value>> { s.db.settings_get() }
 
 #[tauri::command]

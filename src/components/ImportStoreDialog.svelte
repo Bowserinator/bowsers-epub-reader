@@ -14,6 +14,7 @@
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="import-h" style="max-width:min(760px,92vw);width:min(760px,92vw)" use:trap>
     <h2 id="import-h">Import data?</h2>
     <p class="muted">These changes will be made. Everything else is kept as it is.</p>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div class="code" role="region" aria-label="Changes" tabindex="0">
       <div class="grid">
         {#each changes as c}

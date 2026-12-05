@@ -11,6 +11,7 @@
   import View from 'carbon-icons-svelte/lib/View.svelte';
   import Settings from 'carbon-icons-svelte/lib/Settings.svelte';
   import Book from 'carbon-icons-svelte/lib/Book.svelte';
+  import SpeechIcon from './SpeechIcon.svelte';
   import { app } from '../app/app.svelte';
   import { AutoHide } from '../app/autohide.svelte';
   import { READER_MODES, type ReaderMode } from '../settings/defaults';
@@ -42,6 +43,7 @@
 
     <div class="group">
       <button class="icon-btn" title="Go to page (Ctrl+G)" aria-label="Go to page" onclick={() => (app.goToOpen = true)}><span class="glyph" aria-hidden="true">#</span></button>
+      <button class="icon-btn" title="Read aloud" aria-label="Read aloud" aria-pressed={app.speech.enabled} onclick={() => app.speech.toggle()}><SpeechIcon name="headphones" size={ICON_PX} /></button>
       <button class="icon-btn" title="Smaller text (Ctrl+-)" aria-label="Decrease font size" onclick={() => app.fontSize(-1)}><Subtract size={ICON_PX} /></button>
       <button class="icon-btn" title="Larger text (Ctrl+=)" aria-label="Increase font size" onclick={() => app.fontSize(1)}><Add size={ICON_PX} /></button>
       <button class="icon-btn" title="Bookmark this page (Ctrl+B)" aria-label={app.isBookmarked ? 'Remove bookmark' : 'Add bookmark'} aria-pressed={app.isBookmarked} onclick={() => app.toggleBookmark()}>

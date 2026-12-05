@@ -1,9 +1,10 @@
 import { ipc, type Bookmark, type DictInfo, type Highlight, type Hit, type LaunchBook, type LookupResult, type StoreChange } from './ipc';
+import { Speech } from './speech.svelte';
 import { HIGHLIGHT_FORMATS, formatHighlights, safeFileName, type HighlightFormat } from './exportHighlights';
 import { clamp, debounce, errorMessage, formatBytes, formatPage, isTypingTarget, offsetRect, pushCapped, uuid, type Rect } from './format';
 import {
-  DEFAULT_SETTINGS, FONT_SIZE_MAX, FONT_SIZE_MIN, PAGE_GAP, PAGE_OUTER, THEME_COLORS, isOverridable, isScrollMode, isSpreadMode, parseOverrides, parseSettings,
-  REMAINING_MODES, resolveTheme, validateValue, type ReaderMode, type ReaderSettings
+  DEFAULT_SETTINGS, FONT_SIZE_MAX, FONT_SIZE_MIN, PAGE_GAP, PAGE_OUTER, THEME_COLORS, isOverridable, isSpeechOverridable, SPEECH_OVERRIDE_KEYS, PRONUNCIATION_OVERRIDE_KEYS, isPronunciationOverridable, OVERRIDABLE_KEYS, isScrollMode, isSpreadMode, parseOverrides, parseSettings,
+  REMAINING_MODES, resolveTheme, validateValue, type ReaderMode, type ReaderSettings, type TtsHighlight, type TtsStopAt, type Pronunciation
 } from '../settings/defaults';
 import { fontFaceCss, fontStack } from '../settings/fontRegistry';
 import { MIN_SPREAD_WIDTH, ReaderEngine, type Appearance, type FootnoteHover, type LocationInfo, type SelectionInfo } from '../reader/ReaderEngine';
@@ -14,7 +15,7 @@ import {
 import { buildPageMap, locatePage, measureBook, pageAtOffset, type PageGeometry, type PageMap } from '../reader/pageMap';
 
 export type Drawer = null | 'toc' | 'bookmarks' | 'highlights' | 'search';
-export type SettingsSection = 'appearance' | 'dictionaries' | 'transfer' | 'about';
+export type SettingsSection = 'appearance' | 'dictionaries' | 'speech' | 'transfer' | 'about';
 
 const HOVER_LINGER_MS = 500;
 const LAYOUT_DEBOUNCE_MS = 150;
@@ -23,6 +24,7 @@ const MEASURE_DELAY_MS = 300;
 const EDIT_HISTORY_MAX = 10;
 const NAV_HISTORY_MAX = 10;
 const UNDO_NOTICE_MS = 2000;
+const SPEECH_NOTICE_MS = 5000;
 const REOPEN_TRANSFER_SETTINGS = 'reopen-transfer-settings';
 
 /** What it takes to reverse one bookmark or highlight edit. */
@@ -32,6 +34,10 @@ interface Revert {
   dropBookmarks?: string[];
   restoreHighlights?: Highlight[];
   dropHighlights?: string[];
+}
+
+function pickKeys(values: Partial<ReaderSettings>, keys: readonly string[], on: boolean): Partial<ReaderSettings> {
+  return on ? (Object.fromEntries(Object.entries(values).filter(([k]) => keys.includes(k))) as Partial<ReaderSettings>) : {};
 }
 
 class App {
@@ -46,7 +52,14 @@ class App {
   private lastBookDirectory: string | null = null;
   overrideEnabled = $state(false);
   overrides = $state<Partial<ReaderSettings>>({});
-  effective = $derived<ReaderSettings>({ ...this.global, ...(this.overrideEnabled ? this.overrides : {}) });
+  speechOverrideEnabled = $state(false);
+  pronunciationOverrideEnabled = $state(false);
+  effective = $derived<ReaderSettings>({
+    ...this.global,
+    ...pickKeys(this.overrides, OVERRIDABLE_KEYS, this.overrideEnabled),
+    ...pickKeys(this.overrides, SPEECH_OVERRIDE_KEYS, this.speechOverrideEnabled),
+    ...pickKeys(this.overrides, PRONUNCIATION_OVERRIDE_KEYS, this.pronunciationOverrideEnabled)
+  });
   osDark = $state(false);
   resolvedTheme = $derived(resolveTheme(this.effective.theme, this.osDark));
   systemFonts = $state<string[]>([]);
@@ -98,6 +111,15 @@ class App {
   modeMenuOpen = $state(false);
   selection = $state.raw<(SelectionInfo & { existingId?: string }) | null>(null);
   contextMenu = $state.raw<{ x: number; y: number } | null>(null);
+  speech = new Speech({
+    engine: () => this.engine,
+    settings: () => this.effective,
+    language: () => this.info?.language ?? '',
+    fail: (what, e) => this.fail(what)(e),
+    problem: (title, message) => { this.speechProblem = { title, message }; },
+    notify: (message) => this.notify(message, false, SPEECH_NOTICE_MS)
+  });
+  speechProblem = $state<{ title: string; message: string } | null>(null);
   storeImport = $state.raw<StoreChange[] | null>(null);
   footnote = $state.raw<{ rect: Rect; text: string; page: string } | null>(null);
   hover = $state.raw<{ rect: Rect; result: LookupResult | null; loading: boolean; word: string; error?: string } | null>(null);
@@ -224,6 +246,8 @@ class App {
       const rawOv = await ipc.overrideList(launch.bookId).catch(() => ({}));
       const o = parseOverrides(rawOv);
       this.overrideEnabled = o.enabled;
+      this.speechOverrideEnabled = o.speechEnabled;
+      this.pronunciationOverrideEnabled = o.pronunciationEnabled;
       this.overrides = o.values;
       ipc.onSearchBatch((b) => {
         if (b.queryId !== this.queryId) return;
@@ -248,6 +272,8 @@ class App {
         footnotesEnabled: () => this.effective.hoverFootnotes,
         hoverEnabled: () => this.effective.hoverDefine && this.dictionaries.some((d) => d.enabled),
         locale: () => this.info?.language ?? 'en',
+        speechActive: () => this.speech.enabled,
+        onSpeechSeek: (spineIndex, index, offset) => void this.speech.seek(spineIndex, index, offset),
         onBookPointerDown: () => { this.dismissHover(); this.modeMenuOpen = false; this.closePanels(); this.closeContextMenu(); }
       });
       this.toc = await this.engine.open(bytes);
@@ -369,7 +395,8 @@ class App {
 
   set<K extends keyof ReaderSettings>(key: K, raw: ReaderSettings[K]) {
     const value = validateValue(key, raw);
-    if (this.overrideEnabled && isOverridable(key)) {
+    const overridden = isOverridable(key) ? this.overrideEnabled : isSpeechOverridable(key) ? this.speechOverrideEnabled : isPronunciationOverridable(key) ? this.pronunciationOverrideEnabled : false;
+    if (overridden) {
       (this.overrides as Record<string, unknown>)[key] = value;
       this.pendingOverride[key] = value;
       this.writeOverride();
@@ -392,13 +419,54 @@ class App {
     ipc.overrideSet(id, '_enabled', on).catch(() => {});
   }
 
-  resetOverride() {
+  setSpeechOverrideEnabled(on: boolean) {
     const id = this.info?.bookId;
     if (!id) return;
-    this.overrides = {};
+    this.speechOverrideEnabled = on;
+    ipc.overrideSet(id, '_ttsEnabled', on).catch(() => {});
+    this.speech.restart();
+  }
+
+  setPronunciationOverrideEnabled(on: boolean) {
+    const id = this.info?.bookId;
+    if (!id) return;
+    this.pronunciationOverrideEnabled = on;
+    ipc.overrideSet(id, '_pronunciationEnabled', on).catch(() => {});
+  }
+
+  resetPronunciationOverride() {
+    this.clearOverrides([...PRONUNCIATION_OVERRIDE_KEYS, '_pronunciationEnabled']);
+    this.pronunciationOverrideEnabled = false;
+  }
+
+  /** Adds a term, replacing the pronunciation of the same term if it is already listed. */
+  addPronunciation(term: string, say: string) {
+    const same = (a: string) => a.toLowerCase() === term.toLowerCase();
+    this.set('ttsPronunciations', [...this.effective.ttsPronunciations.filter((p: Pronunciation) => !same(p.term)), { term, say }]);
+  }
+
+  removePronunciation(term: string) {
+    this.set('ttsPronunciations', this.effective.ttsPronunciations.filter((p: Pronunciation) => p.term !== term));
+  }
+
+  resetOverride() {
+    this.clearOverrides([...OVERRIDABLE_KEYS, '_enabled']);
     this.overrideEnabled = false;
-    this.pendingOverride = {};
-    ipc.overrideDelete(id).catch(this.fail('reset'));
+  }
+
+  resetSpeechOverride() {
+    this.clearOverrides([...SPEECH_OVERRIDE_KEYS, '_ttsEnabled']);
+    this.speechOverrideEnabled = false;
+    this.speech.restart();
+  }
+
+  private clearOverrides(keys: readonly string[]) {
+    const id = this.info?.bookId;
+    if (!id) return;
+    const rest = { ...this.overrides } as Record<string, unknown>;
+    for (const k of keys) { delete rest[k]; delete this.pendingOverride[k]; }
+    this.overrides = rest as Partial<ReaderSettings>;
+    for (const k of keys) ipc.overrideDelete(id, k).catch(this.fail('reset'));
   }
 
   fontSize(delta: number) { this.set('fontSizePx', clamp(this.effective.fontSizePx + delta, FONT_SIZE_MIN, FONT_SIZE_MAX)); }
@@ -1058,6 +1126,22 @@ class App {
     if (d === 'search') this.focusSearch();
   }
 
+  setSpeechSpeed(v: number) { this.set('ttsSpeed', v); this.speech.restart(); }
+  setSpeechVoice(id: string) { this.set('ttsVoiceId', id); this.speech.restart(); }
+  setSpeechPitch(v: number) { this.set('ttsPitch', v); }
+  setSpeechVolume(v: number) { this.set('ttsVolume', v); if (v > 0) this.set('ttsMuted', false); }
+  toggleSpeechMuted() { this.set('ttsMuted', !this.global.ttsMuted); this.speech.restart(); }
+  setSpeechStopAt(v: TtsStopAt) { this.set('ttsStopAt', v); }
+  setSpeechSleep(minutes: number) { this.set('ttsSleepMinutes', minutes); this.speech.rearmSleep(); }
+  setSpeechHighlight(h: TtsHighlight) { this.set('ttsHighlight', h); this.speech.repaint(); }
+
+  openSpeechSettings() {
+    this.settingsSection = 'speech';
+    this.settingsOpen = true;
+    this.drawer = null;
+    void this.speech.loadVoices();
+  }
+
   toggleSettings() {
     this.settingsOpen = !this.settingsOpen;
     if (this.settingsOpen) this.drawer = null;
@@ -1073,6 +1157,7 @@ class App {
     const done = () => { e.preventDefault(); e.stopPropagation(); };
 
     if (k === 'Escape') {
+      if (this.speechProblem) { this.speechProblem = null; done(); return; }
       if (this.storeImport) { this.cancelStoreImport(); done(); return; }
       if (this.contextMenu) { this.closeContextMenu(); done(); return; }
       if (this.hover || this.footnote) { this.dismissHover(); done(); return; }
@@ -1099,7 +1184,7 @@ class App {
       return;
     }
     if (typing) return;
-    if (this.settingsOpen || this.goToOpen || this.bookInfoOpen || this.shortcutsOpen) return;
+    if (this.settingsOpen || this.goToOpen || this.bookInfoOpen || this.shortcutsOpen || this.speechProblem) return;
     if (e.altKey) {
       if (k === 'ArrowLeft') { this.historyBack(); return done(); }
       if (k === 'ArrowRight') { this.historyForward(); return done(); }
@@ -1110,7 +1195,12 @@ class App {
       case 'ArrowRight': this.turn('right'); return done();
       case 'PageDown': this.next(); return done();
       case 'PageUp': this.prev(); return done();
-      case ' ': if (e.shiftKey) this.prev(); else this.next(); return done();
+      case ' ':
+        if (this.speech.enabled && !e.shiftKey) this.speech.togglePlay();
+        else if (e.shiftKey) this.prev();
+        else this.next();
+        return done();
+      case 'k': case 'K': if (!this.speech.enabled) return; this.speech.togglePlay(); return done();
       case 'Home': this.home(); return done();
       case 'End': this.end(); return done();
       case '?': this.shortcutsOpen = true; return done();

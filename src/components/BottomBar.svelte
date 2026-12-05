@@ -4,9 +4,10 @@
   import { clamp } from '../app/format';
   import { AutoHide } from '../app/autohide.svelte';
   import { POPUP_MARGIN } from '../app/actions';
+  import SpeechBar from './SpeechBar.svelte';
 
-  let track: HTMLDivElement;
-  let wrap: HTMLDivElement;
+  let track = $state<HTMLDivElement>();
+  let wrap = $state<HTMLDivElement>();
   let tipW = $state(0);
   let drag = $state<number | null>(null);
   let hoverPct = $state<number | null>(null);
@@ -33,16 +34,16 @@
   const valueText = $derived(`${app.chapterTitle ? app.chapterTitle + ', ' : ''}${Math.round(shown * 100)} percent${app.pageLabel ? ', page ' + app.pageLabel : ''}`);
 
   function pctFromEvent(e: PointerEvent | MouseEvent) {
-    const r = track.getBoundingClientRect();
+    const r = track!.getBoundingClientRect();
     return clamp((e.clientX - r.left) / r.width, 0, 1);
   }
-  function down(e: PointerEvent) { track.setPointerCapture(e.pointerId); app.beginScrub(); drag = pctFromEvent(e); app.scrub(drag); }
+  function down(e: PointerEvent) { track!.setPointerCapture(e.pointerId); app.beginScrub(); drag = pctFromEvent(e); app.scrub(drag); }
   function move(e: PointerEvent) { hoverPct = pctFromEvent(e); if (drag !== null) { drag = hoverPct; app.scrub(drag); } }
   function finishDrag(p: number) {
     if (drag === null) return;
     drag = null;
     app.endScrub(p);
-    track.blur();
+    track?.blur();
   }
   function key(e: KeyboardEvent) {
     const step = e.shiftKey ? 0.1 : 0.01;
@@ -68,6 +69,9 @@
   onfocusin={hide.focusIn} onfocusout={hide.focusOut}>
   <div class="zone" onpointerenter={hide.enter} aria-hidden="true"></div>
   <div class="content" onpointerenter={hide.enter}>
+    {#if app.speech.enabled}
+      <SpeechBar />
+    {:else}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div class="sliderwrap" bind:this={wrap}>
       {#if hoverChapter && hoverPct !== null}
@@ -86,6 +90,7 @@
         <div class="thumb" style="left:{shown * 100}%"></div>
       </div>
     </div>
+    {/if}
     <div class="meta">
       <span class="muted left">
         {#if app.pageLabel}

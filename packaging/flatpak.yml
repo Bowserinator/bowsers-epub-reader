@@ -8,6 +8,8 @@ finish-args:
   - --socket=fallback-x11
   - --share=ipc
   - --device=dri
+  # Lets read aloud reach the host's Speech Dispatcher service.
+  - --filesystem=xdg-run/speech-dispatcher
   # Read-only access so a CLI/file-association path under $HOME works. The in-app "Open book"
   # dialog goes through the file chooser portal and needs no extra permission.
   - --filesystem=home:ro
@@ -21,6 +23,8 @@ modules:
       - tar -xf data.tar.*
       - install -Dm755 usr/bin/bowsers_epub_reader /app/bin/bowsers_epub_reader
       - if [ -d usr/lib ]; then cp -a usr/lib/. /app/lib/; fi
+      # The GNOME runtime does not ship the Speech Dispatcher client library the app is linked against.
+      - install -Dm755 libspeechd.so.2 /app/lib/libspeechd.so.2
       - for f in usr/share/icons/hicolor/*/apps/io.github.bowsers.epubreader.png; do install -Dm644 "$f" "/app/${f#usr/}"; done
       - install -Dm644 usr/share/applications/io.github.bowsers.epubreader.desktop /app/share/applications/io.github.bowsers.epubreader.desktop
       - install -Dm644 io.github.bowsers.epubreader.metainfo.xml /app/share/metainfo/io.github.bowsers.epubreader.metainfo.xml
@@ -29,3 +33,5 @@ modules:
         path: app.deb
       - type: file
         path: io.github.bowsers.epubreader.metainfo.xml
+      - type: file
+        path: libspeechd.so.2

@@ -71,9 +71,13 @@ case "$TARGET" in
     debs=(src-tauri/target/release/bundle/deb/*.deb)
     (( ${#debs[@]} == 1 )) || { echo "Expected exactly one .deb, got ${#debs[@]}" >&2; exit 1; }
     cp "${debs[0]}" build/flatpak-src/app.deb
+    lib="$(ldd src-tauri/target/release/bowsers_epub_reader | awk '/libspeechd\.so/ { print $3; exit }')"
+    [[ -n "$lib" && -f "$lib" ]] || { echo 'Could not find the libspeechd.so.2 the app is linked against' >&2; exit 1; }
+    cp -L "$lib" build/flatpak-src/libspeechd.so.2
     cp packaging/flatpak.yml build/flatpak-src/flatpak.yml
     cp packaging/io.github.bowsers.epubreader.metainfo.xml build/flatpak-src/
     flatpak-builder --force-clean --default-branch=stable --repo=release/flatpak/repo build/flatpak-root build/flatpak-src/flatpak.yml
-    flatpak build-bundle release/flatpak/repo release/flatpak/bowsers-epub-reader.flatpak io.github.bowsers.epubreader stable ;;
+    version="$(node -p "JSON.parse(require('fs').readFileSync('package.json', 'utf8')).version")"
+    flatpak build-bundle release/flatpak/repo "release/flatpak/bowsers-epub-reader_${version}.flatpak" io.github.bowsers.epubreader stable ;;
   *) usage; echo "Unknown target: $TARGET" >&2; exit 2 ;;
 esac

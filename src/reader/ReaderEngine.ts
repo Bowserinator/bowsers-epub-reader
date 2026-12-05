@@ -6,6 +6,8 @@ import type { PageGeometry } from './pageMap';
 import { attachSwipe, wheelPager } from './touch';
 import { subtractRange } from './rangeMath';
 import { attachHover, type HoverWord } from './hoverDefine';
+import { collectSpeechText, languageAt, languageOfScript, offsetOfPoint, rangeAt, splitSentences, splitWords, type Piece, type SpeechText } from './sentences';
+import { clearSpeechPaint, paintSpeech, type SpeechHighlight } from './speechView';
 import { attachFootnoteHover, findById, isNoteLink, linkTarget, notePreview, textOffsetOf } from './footnotes';
 import { isTypingTarget, offsetRect, type Rect } from '../app/format';
 import { installChapterSpread, midSpineAnchors, type ChapterSpreadHandle } from './chapterSpread';
@@ -44,6 +46,8 @@ export interface EngineHandlers {
   hoverEnabled(): boolean;
   footnotesEnabled(): boolean;
   locale(): string;
+  speechActive(): boolean;
+  onSpeechSeek(spineIndex: number, index: number, offset: number): void;
   onBookPointerDown(): void;
 }
 
@@ -81,6 +85,8 @@ function stripScripts(html: string): string {
   return html.replace(/<script\b[^>]*\/>/gi, '').replace(/<script\b[\s\S]*?<\/script\s*>/gi, '');
 }
 
+type SpeechState = { spineIndex: number; contents: any; text: string; spans: SpeechText['spans']; sentences: Piece[]; langs: string[] };
+
 export class ReaderEngine {
   book: any;
   rendition: any;
@@ -104,6 +110,9 @@ export class ReaderEngine {
   private settleTimer?: number;
   private hoverCfi: string | null = null;
   private footnoteSeq = 0;
+  private speech: SpeechState | null = null;
+  private speechTarget: { spineIndex: number; index: number; highlight: SpeechHighlight; word: Piece | null } | null = null;
+  private speechFollow = { cfi: '', at: 0 };
 
   constructor(h: EngineHandlers) { this.h = h; }
 
@@ -259,6 +268,7 @@ img,svg{max-width:100%;}
     this.appearance = a;
     const cfi = this.lastLoc?.cfi;
     for (const c of this.rendition?.getContents?.() ?? []) this.applyStyle(c);
+    if (this.speechTarget) this.drawSpeech();
     if (relayout && cfi) window.setTimeout(() => { if (!this.destroyed) this.rendition?.display(cfi).catch(() => {}); }, 120);
   }
 
@@ -278,6 +288,14 @@ img,svg{max-width:100%;}
       this.h.onKey(e);
     };
     doc.addEventListener('keydown', kd);
+
+    const click = (ev: MouseEvent) => {
+      if (ev.button !== 0 || !this.h.speechActive() || !doc.getSelection()?.isCollapsed) return;
+      if ((ev.target as Element | null)?.closest?.('a[href]')) return;
+      const at = this.speechPointAt(contents, ev.clientX, ev.clientY);
+      if (at) this.h.onSpeechSeek(contents.sectionIndex, at.index, at.offset);
+    };
+    doc.addEventListener('click', click);
 
     const offGest = attachSwipe(doc, { isPaginated: paginated, onSwipe: (d) => this.h.onSwipe(d) });
     const wheel = wheelPager(paginated, (d) => this.h.onWheelPage(d));
@@ -316,7 +334,7 @@ img,svg{max-width:100%;}
         this.h.onFootnote({ ...note, rect: offsetRect(link.getBoundingClientRect(), frameRect()) });
       }
     });
-    this.cleanups.set(contents, () => { offGest(); offHover(); offNotes(); doc.removeEventListener('wheel', wheel); doc.removeEventListener('keydown', kd); doc.removeEventListener('pointerdown', pd, true); doc.removeEventListener('mousedown', pd, true); doc.removeEventListener('contextmenu', ctx, true); doc.removeEventListener('selectionchange', sc); });
+    this.cleanups.set(contents, () => { offGest(); offHover(); offNotes(); doc.removeEventListener('wheel', wheel); doc.removeEventListener('click', click); doc.removeEventListener('keydown', kd); doc.removeEventListener('pointerdown', pd, true); doc.removeEventListener('mousedown', pd, true); doc.removeEventListener('contextmenu', ctx, true); doc.removeEventListener('selectionchange', sc); });
   }
 
   private async previewFootnote(contents: any, link: HTMLAnchorElement): Promise<Omit<FootnoteHover, 'rect'> | null> {
@@ -341,6 +359,7 @@ img,svg{max-width:100%;}
   }
 
   private onRelocated(loc: any) {
+    if (this.speechTarget) window.requestAnimationFrame(() => this.drawSpeech());
     const start = loc?.start;
     if (!start) return;
     const pagesInSection: number = start.displayed?.total ?? 1;
@@ -604,6 +623,8 @@ img,svg{max-width:100%;}
   }
 
   private teardownRendition() {
+    this.speech = null;
+    this.speechTarget = null;
     for (const off of this.cleanups.values()) { try { off(); } catch { /* ignore */ } }
     this.cleanups.clear();
     this.chapterSpread?.dispose();
@@ -612,6 +633,134 @@ img,svg{max-width:100%;}
     clearTimeout(this.settleTimer);
     if (this.rendition) { try { this.rendition.destroy(); } catch { /* ignore */ } this.rendition = null; }
   }
+
+  private liveContents(spineIndex: number): any | null {
+    const all: any[] = this.rendition?.getContents?.() ?? [];
+    return all.find((c) => c.sectionIndex === spineIndex && c.document?.documentElement?.isConnected) ?? null;
+  }
+
+  private bindSpeech(spineIndex: number, contents: any): SpeechState {
+    const existing = this.speech;
+    if (existing && existing.contents === contents) return existing;
+    const { text, spans } = collectSpeechText(contents.document);
+    const doc: Document = contents.document;
+    const sentences = splitSentences(text, languageAt(doc, spans, 0) || this.h.locale());
+    const langs = sentences.map((p) => languageAt(doc, spans, p.start) || languageOfScript(text.slice(p.start, p.end)));
+    this.speech = { spineIndex, contents, text, spans, sentences, langs };
+    return this.speech!;
+  }
+
+  /**
+   * The sentences of a section, showing the section first if it is not on screen. Without a section, the one on the
+   * current page is used and `first` is the first sentence that starts on that page.
+   */
+  async speechSection(spineIndex: number | null): Promise<{ spineIndex: number; sentences: string[]; langs: string[]; first: number } | null> {
+    if (!this.rendition) return null;
+    const index = spineIndex ?? this.lastLoc?.spineIndex ?? 0;
+    let contents = this.liveContents(index);
+    if (!contents) {
+      try { await this.rendition.display(this.spineItems[index]?.href); } catch { return null; }
+      contents = this.liveContents(index);
+    }
+    if (!contents) return null;
+    const s = this.bindSpeech(index, contents);
+    let first = 0;
+    const loc = this.lastLoc;
+    if (spineIndex === null && loc && loc.spineIndex === index) {
+      let offset = 0;
+      try {
+        const r: Range = contents.range(loc.cfi);
+        offset = offsetOfPoint(s.spans, r.startContainer, r.startOffset);
+      } catch { /* start from the top of the section */ }
+      const i = s.sentences.findIndex((p) => p.start >= offset);
+      first = i < 0 ? s.sentences.length : i;
+    }
+    return { spineIndex: index, sentences: s.sentences.map((p) => s.text.slice(p.start, p.end)), langs: s.langs, first };
+  }
+
+  /** The sentence and the word in it at a window point, or null when the point is not on readable text. */
+  private speechPointAt(contents: any, x: number, y: number): { index: number; offset: number } | null {
+    const doc: Document = contents.document;
+    let node: Node | null = null;
+    let at = 0;
+    const pos = (doc as any).caretPositionFromPoint?.(x, y);
+    const range = pos ? null : doc.caretRangeFromPoint?.(x, y);
+    if (pos) { node = pos.offsetNode; at = pos.offset; } else if (range) { node = range.startContainer; at = range.startOffset; }
+    const s = this.bindSpeech(contents.sectionIndex, contents);
+    if (!node || !s.spans.some((sp) => sp.node === node)) return null;
+    const offset = offsetOfPoint(s.spans, node, at);
+    const index = s.sentences.findIndex((p) => p.end >= offset);
+    if (index < 0) return null;
+    const piece = s.sentences[index];
+    const rel = Math.max(0, offset - piece.start);
+    const word = splitWords(s.text.slice(piece.start, piece.end), this.h.locale()).find((w) => w.end >= rel);
+    return { index, offset: word?.start ?? 0 };
+  }
+
+  /** Marks a sentence (and optionally a word in it) as the one being spoken; false when its section is not on screen. */
+  paintSpeech(spineIndex: number, index: number, highlight: SpeechHighlight, word: Piece | null): boolean {
+    const contents = this.liveContents(spineIndex);
+    if (!contents) return false;
+    if (!this.bindSpeech(spineIndex, contents).sentences[index]) return false;
+    this.speechTarget = { spineIndex, index, highlight, word };
+    return this.drawSpeech();
+  }
+
+  clearSpeech() {
+    this.speechTarget = null;
+    for (const c of this.rendition?.getContents?.() ?? []) clearSpeechPaint(c.document);
+  }
+
+  /** Whether the start of a sentence, or with `whole` its end, is on the page. */
+  isSpeechSentenceVisible(spineIndex: number, index: number, whole = false): boolean {
+    const contents = this.liveContents(spineIndex);
+    const piece = contents ? this.bindSpeech(spineIndex, contents).sentences[index] : null;
+    const range = contents && piece ? rangeAt(contents.document, this.speech!.spans, piece.start, piece.end) : null;
+    const rects = range ? Array.from(range.getClientRects()) : [];
+    const r = whole ? rects[rects.length - 1] : rects[0];
+    if (!contents || !r) return false;
+    return this.rectOnScreen(r, (contents.window.frameElement as HTMLElement).getBoundingClientRect());
+  }
+
+  private rectOnScreen(r: DOMRect, frame: DOMRect): boolean {
+    const host = this.host.getBoundingClientRect();
+    return r.left + frame.left >= host.left - 1 && r.right + frame.left <= host.right + 1 && r.top + frame.top >= host.top - 1 && r.bottom + frame.top <= host.bottom + 1;
+  }
+
+  private drawSpeech(): boolean {
+    const t = this.speechTarget, s = this.speech;
+    const contents = t ? this.liveContents(t.spineIndex) : null;
+    if (!t || !s || !contents || contents !== s.contents) return false;
+    const doc: Document = contents.document;
+    const piece = s.sentences[t.index];
+    const sentence = piece ? rangeAt(doc, s.spans, piece.start, piece.end) : null;
+    if (!sentence) return false;
+    const word = t.word ? rangeAt(doc, s.spans, piece.start + t.word.start, piece.start + t.word.end) : null;
+    const frame = (contents.window.frameElement as HTMLElement | null)?.getBoundingClientRect() ?? new DOMRect();
+    const host = this.host.getBoundingClientRect();
+    const win: Window = contents.window;
+    const view = { left: host.left - frame.left + win.scrollX, top: host.top - frame.top + win.scrollY, width: host.width, height: host.height };
+    paintSpeech(doc, { sentence, word, highlight: t.highlight, fg: this.appearance.fg, dark: this.appearance.dark, view });
+
+    const focus = word ?? sentence;
+    const r = focus.getClientRects()[0];
+    if (r && !this.rectOnScreen(r, frame)) this.followSpeech(contents, focus);
+    return true;
+  }
+
+  /** Shows the page that has the spoken text, at most once per second for the same place. */
+  private followSpeech(contents: any, range: Range) {
+    try {
+      const cfi: string = contents.cfiFromRange(range);
+      const now = Date.now();
+      if (cfi === this.speechFollow.cfi && now - this.speechFollow.at < 1000) return;
+      this.speechFollow = { cfi, at: now };
+      this.rendition.display(cfi).catch(() => { /* keep the current page */ });
+    } catch { /* range no longer in the document */ }
+  }
+
+  /** Identifies the page on screen, for telling whether it has changed. */
+  currentPage(): string { return this.lastLoc?.cfi ?? ''; }
 
   isCfiOnPage(cfi: string): boolean {
     const l = this.lastLoc;
